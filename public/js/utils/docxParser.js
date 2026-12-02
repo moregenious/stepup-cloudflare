@@ -73,7 +73,8 @@ function cleanTranscription(tr) {
     const c = m[1].trim();
     return c ? `[${c}]` : '';
   }
-  const clean = str.replace(/[\[\]/\\\s]/g, '').trim();
+  // keep the spaces between words of a phrase: [teɪk rɪˈspɒnsəbl]
+  const clean = str.replace(/[\[\]/\\]/g, '').replace(/\s+/g, ' ').trim();
   return clean ? `[${clean}]` : '';
 }
 
@@ -183,6 +184,32 @@ function getNodeText(node) {
     res += tNodes[i].textContent || '';
   }
   return cleanText(res);
+}
+
+/**
+ * Lines of a paragraph: a soft line break (Shift+Enter, <w:br/> / <w:cr/>) starts a new line, a tab stays a tab.
+ * Text pasted from chats, ChatGPT or Google Docs often keeps a whole word list in one paragraph this way.
+ */
+function getNodeLines(node) {
+  if (!node) return [];
+  let res = '';
+  const walk = (el) => {
+    for (const child of Array.from(el.childNodes || [])) {
+      if (child.nodeType !== 1) continue;
+      const name = child.localName;
+      if (name === 't') res += child.textContent || '';
+      else if (name === 'br' || name === 'cr') res += '\n';
+      else if (name === 'tab') res += '\t';
+      else walk(child);
+    }
+  };
+  walk(node);
+  return res.split('\n').map(l => l.replace(/[^\S\t]+/g, ' ').trim()).filter(Boolean);
+}
+
+/** A translation without the comma / period / semicolon left at its end ("смесь," → "смесь") */
+function trimTrailingPunct(s) {
+  return String(s || '').replace(/[\s,;.]+$/, '');
 }
 
 /**
@@ -381,6 +408,7 @@ export async function parseVocabDocx(fileOrBuffer) {
     const seen = new Set();
 
   const addWord = (w, tr, tl) => {
+    tl = trimTrailingPunct(tl);
     if (!isValidVocabPair(w, tl)) return;
     const key = w.toLowerCase().trim();
     if (seen.has(key)) return;
@@ -388,7 +416,7 @@ export async function parseVocabDocx(fileOrBuffer) {
     words.push({
       word: cleanApostrophes(w).trim(),
       transcription: cleanTranscription(tr),
-      translation: cleanApostrophes(tl).trim(),
+      translation: trimTrailingPunct(cleanApostrophes(tl).trim()),
       example: ''
     });
   };
@@ -449,11 +477,10 @@ export async function parseVocabDocx(fileOrBuffer) {
   // 2. Check paragraphs
   const paras = xmlDoc.getElementsByTagNameNS('*', 'p');
   for (let p = 0; p < paras.length; p++) {
-    const line = getNodeText(paras[p]);
-    if (!line) continue;
-    const parsed = parseVocabLine(line);
-    if (parsed) {
-      addWord(parsed.word, parsed.transcription, parsed.translation);
+    // one paragraph may hold many lines (soft line breaks)
+    for (const line of getNodeLines(paras[p])) {
+      const parsed = parseVocabLine(line);
+      if (parsed) addWord(parsed.word, parsed.transcription, parsed.translation);
     }
   }
 
@@ -480,6 +507,7 @@ export function parseVocabText(textContent) {
   const seen = new Set();
 
   const addWord = (w, tr, tl) => {
+    tl = trimTrailingPunct(tl);
     if (!isValidVocabPair(w, tl)) return;
     const key = w.toLowerCase().trim();
     if (seen.has(key)) return;
@@ -487,7 +515,7 @@ export function parseVocabText(textContent) {
     words.push({
       word: cleanApostrophes(w).trim(),
       transcription: cleanTranscription(tr),
-      translation: cleanApostrophes(tl).trim(),
+      translation: trimTrailingPunct(cleanApostrophes(tl).trim()),
       example: ''
     });
   };
@@ -540,3 +568,13 @@ export async function parseVocabAny(fileOrBuffer) {
   return await parseVocabDocx(fileOrBuffer);
 }
 
+
+/** What to tell a teacher when no words were found in `file` (res: the parser's result or the error thrown) */
+export function vocabParseHint(file, res) {
+  const name = String(file?.name || '').toLowerCase();
+  // an old .doc or a file that could not be opened at all (the parser returns success: false only then)
+  if (/\.doc$/.test(name) || res?.success === false) {
+    return 'Не получилось открыть файл. Откройте его в Word и выберите «Сохранить как → Документ Word (.docx)», затем загрузите снова.';
+  }
+  return 'В документе не найдены слова. Нужно по одному слову на строку: «word [транскрипция] перевод», «word — перевод» или таблица «Слово | Перевод».';
+}

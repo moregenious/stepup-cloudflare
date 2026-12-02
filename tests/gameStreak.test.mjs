@@ -193,6 +193,45 @@ test('word game: a written word is checked kindly, wrong letters are counted', a
   assert.equal(checkTypedWord("sorry I'm busy then.", 'sorry, I’m busy then').ok, true, 'commas and dots inside do not matter');
 });
 
+test('student card chart: points are summed by day, a quarter by week', async () => {
+  const { buildPointBuckets } = await import('../public/js/components/pointsChart.js');
+  const today = new Date(2026, 11, 1, 12, 0); // 01.12.2026
+  const recs = [
+    { date: new Date(2026, 11, 1, 9).toISOString(), points: 20 },
+    { date: new Date(2026, 11, 1, 18).toISOString(), points: 10 },
+    { date: new Date(2026, 10, 28, 10).toISOString(), points: -5 },
+    { date: new Date(2026, 9, 1, 10).toISOString(), points: 50 } // older than a month
+  ];
+  const month = buildPointBuckets(recs, 'month', today);
+  assert.equal(month.length, 30);
+  assert.deepEqual([month[29].label, month[29].plus, month[29].minus], ['01.12', 30, 0]);
+  assert.equal(month.find(b => b.label === '28.11').minus, 5);
+  assert.equal(month.reduce((s, b) => s + b.plus, 0), 30, 'records older than the period are left out');
+  const week = buildPointBuckets(recs, 'week', today);
+  assert.equal(week.length, 7);
+  const quarter = buildPointBuckets(recs, 'quarter', today);
+  assert.equal(quarter.length, 13);
+  assert.equal(quarter.reduce((s, b) => s + b.plus, 0), 80);
+});
+
+test('word game: no words of higher textbooks', async () => {
+  const { isTextbookAllowed, textbookLevel } = await import('../public/js/utils/textbookLevel.js');
+  assert.equal(textbookLevel('English world 1'), 1);
+  assert.equal(textbookLevel('Speak out A2+'), 3);
+  for (const tb of ['English World 2', 'English World 3', 'English World 4', 'Project 2', 'Project 3', 'Project 4', 'Project 5',
+    'Speak Out A2', 'Speak out A2+', 'Speak Out B1', 'Speak out B1+', 'Speak Out B2']) {
+    assert.equal(isTextbookAllowed(tb, 'English world 1'), false, tb + ' is above English World 1');
+  }
+  for (const tb of ['English World 1', 'english world 1', 'Project 1', 'Speak out A1']) {
+    assert.equal(isTextbookAllowed(tb, 'English world 1'), true, tb + ' is not above English World 1');
+  }
+  assert.equal(isTextbookAllowed('English World 2', 'English World 3'), true, 'a lower textbook is fine');
+  assert.equal(isTextbookAllowed('Speak Out B2', 'Speak out B1+'), false);
+  assert.equal(isTextbookAllowed('Some book', 'English World 2'), false, 'an unknown textbook only for itself');
+  assert.equal(isTextbookAllowed('Some book', 'Some book'), true);
+  assert.equal(isTextbookAllowed('Project 5', ''), true, 'no current textbook — no limit');
+});
+
 test('word game: hints in brackets are hidden, they give the answer away', async () => {
   const { cleanTranslation, cleanEnglishWord } = await import('../public/js/utils/wordCheck.js');
   assert.equal(cleanTranslation('нос (ноуз)'), 'нос');

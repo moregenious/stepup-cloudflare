@@ -83,6 +83,7 @@ test('Cloudflare Worker API (D1 + R2)', async () => {
   assert.equal(rowsOf(sview, 'payments').length, 1);
   assert.ok(!Object.keys(sview.json.shards).some(k => k.startsWith('activityLogs')));
 
+
   // A student who opens the site with a saved session is logged as a visit; staff and guests are not
   const visit = await call('/api/auth', { body: { action: 'visit' }, cookie: student.cookie });
   assert.equal(visit.json.logged, true);
@@ -99,6 +100,16 @@ test('Cloudflare Worker API (D1 + R2)', async () => {
   known['activityLogs~0'] = first.json.shards['activityLogs~0'].rev;
   const poll = await call('/api/state', { body: { known }, cookie: admin.cookie });
   assert.equal(Object.keys(poll.json.shards).length, 0);
+
+  // School goods: the "where to buy" link reaches staff only, not students (even on a full first load)
+  const shopPush = await call('/api/push', { cookie: admin.cookie, body: { ops: [
+    { c: 'shopItems', id: 'staff-test-mug', t: 'put', v: { id: 'staff-test-mug', name: 'Кружка', price: 300, category: 'staff', buyUrl: 'https://shop.example/mug' } }
+  ] } });
+  assert.equal(shopPush.status, 200, shopPush.text);
+  const mugFor = async (cookie) => rowsOf(await call('/api/state', { body: { known: {} }, cookie }), 'shopItems').find(i => i.id === 'staff-test-mug');
+  assert.equal((await mugFor(student.cookie)).buyUrl, undefined, 'a student does not get the link');
+  assert.equal((await mugFor(student.cookie)).name, 'Кружка');
+  assert.equal((await mugFor(teacher.cookie)).buyUrl, 'https://shop.example/mug');
 
   // 25 parallel awards to one student -> optimistic transactions, no lost updates
   const N = 25;
@@ -155,6 +166,32 @@ test('Cloudflare Worker API (D1 + R2)', async () => {
     { c: 'purchases', id: 'pur-freeze-hack', t: 'put', v: { studentId: 'stu-1', type: 'streak_freeze', price: 150, itemPrice: -100000 } }
   ] } });
   assert.equal(await balanceOf(), beforeFreeze - 150, 'the freeze costs its price whatever itemPrice says');
+
+  // School goods on sale: the student pays the discounted price, the order keeps the full price (1 ⭐ = 1 ₸); "Отсутствует" cannot be bought
+  await call('/api/push', { cookie: admin.cookie, body: { ops: [
+    { c: 'shopItems', id: 'staff-sale', t: 'put', v: { id: 'staff-sale', name: 'Значок', price: 50, discount: 90, category: 'staff' } },
+    { c: 'shopItems', id: 'staff-oos', t: 'put', v: { id: 'staff-oos', name: 'Футболка', price: 5, outOfStock: true, category: 'staff' } }
+  ] } });
+  const saleItem = rowsOf(await call('/api/state', { body: { known: {} }, cookie: student.cookie }), 'shopItems').find(i => i.id === 'staff-sale');
+  assert.equal(saleItem.discount, 90);
+  const sale = await call('/api/push', { cookie: student.cookie, body: { ops: [
+    { c: 'purchases', id: 'pur-sale-full', t: 'put', v: { studentId: 'stu-1', type: 'staff', itemId: 'staff-sale', price: 50 } },
+    { c: 'purchases', id: 'pur-sale', t: 'put', v: { studentId: 'stu-1', type: 'staff', itemId: 'staff-sale', price: 5, fullPrice: 1 } },
+    { c: 'purchases', id: 'pur-oos', t: 'put', v: { studentId: 'stu-1', type: 'staff', itemId: 'staff-oos', price: 5 } }
+  ] } });
+  assert.deepEqual(sale.json.results.map(r => r.ok), [false, true, false], JSON.stringify(sale.json.results));
+  const saleRec = rowsOf(await call('/api/state', { body: { known: {} }, cookie: admin.cookie }), 'purchases').find(p => p.id === 'pur-sale');
+  assert.equal(saleRec.price, 5);
+  assert.equal(saleRec.fullPrice, 50, 'the full price comes from the catalog, not from the page');
+  // Handing the order out: a teacher marks it "Выдано", the student cannot mark it themselves
+  const issueOp = (id) => ({ c: 'purchases', id, t: 'patch', set: [[['issuedAt'], '2026-12-02T10:00:00.000Z'], [['issuedBy'], 'Учитель']], unset: [] });
+  const selfIssue = await call('/api/push', { cookie: student.cookie, body: { ops: [issueOp('pur-sale')] } });
+  assert.equal(selfIssue.json.results[0].ok, false);
+  const issue = await call('/api/push', { cookie: teacher.cookie, body: { ops: [issueOp('pur-sale')] } });
+  assert.equal(issue.json.results[0].ok, true, JSON.stringify(issue.json.results));
+  const issuedRec = rowsOf(await call('/api/state', { body: { known: {} }, cookie: student.cookie }), 'purchases').find(p => p.id === 'pur-sale');
+  assert.equal(issuedRec.issuedAt, '2026-12-02T10:00:00.000Z');
+  assert.equal(issuedRec.price, 5, 'the mark does not change the price');
 
   // Attack: the student changes their birth date to collect another birthday present
   const birthBefore = rowsOf(await call('/api/state', { body: { known: {} }, cookie: student.cookie }), 'students').find(s => s.id === 'stu-1').birthDate;
@@ -318,6 +355,15 @@ test('Cloudflare Worker API (D1 + R2)', async () => {
   // Backup export is a shard backup that can be converted back
   const exp = await call('/api/admin?action=export', { method: 'GET', cookie: admin.cookie });
   assert.equal(exp.json.format, 'stepup-shards-v1');
+});
+
+test('shop: the "where to buy" link of school goods is hidden from students', async () => {
+  const { sanitizeRow } = await import('../src/lib/rules.js');
+  const item = { id: 'staff-1', name: 'Кружка', price: 300, buyUrl: 'https://shop.example/mug' };
+  assert.equal(sanitizeRow({ role: 'student', uid: 'stu-1' }, 'shopItems', 'staff-1', item).buyUrl, undefined);
+  assert.equal(sanitizeRow({ role: 'student', uid: 'stu-1' }, 'shopItems', 'staff-1', item).name, 'Кружка');
+  assert.equal(sanitizeRow({ role: 'teacher', uid: 't-1' }, 'shopItems', 'staff-1', item).buyUrl, 'https://shop.example/mug');
+  assert.equal(sanitizeRow({ role: 'admin', uid: 'admin' }, 'shopItems', 'staff-1', item).buyUrl, 'https://shop.example/mug');
 });
 
 test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));

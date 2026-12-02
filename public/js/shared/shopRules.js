@@ -99,3 +99,18 @@ export function keepOwnedLooks(before, after, owned) {
 
 /** Fields of a student's card that the looks check is about */
 export const LOOK_FIELDS = ['unlockedAvatars', 'unlockedFrames', 'unlockedTitles', 'avatarFrame', 'avatarUrl', 'studentTitle'];
+
+/**
+ * School goods (merch, category 'staff'). The admin sets `discount` (percent, 0–99) and `outOfStock`;
+ * the student pays the discounted price in whole stars (at least 1). The Worker checks the order with the same function.
+ */
+export function staffItemDiscount(item) {
+  const d = Math.round(Number(item?.discount) || 0);
+  return Math.min(99, Math.max(0, d));
+}
+
+export function staffItemPrice(item) {
+  const base = Math.max(0, Math.round(Number(item?.price) || 0));
+  const d = staffItemDiscount(item);
+  return d ? Math.max(1, Math.round(base * (100 - d) / 100)) : base;
+}

@@ -32,6 +32,7 @@ import { NUMBER_LEVELS, buildNumbersRound } from '../data/numbersData.js';
 import { SECRET_TITLE_NAMES } from '../store.js';
 import { mountPaymentReminder, paymentReminderLine } from '../components/paymentReminder.js';
 import { checkTypedWord, cleanTranslation, cleanEnglishWord } from '../utils/wordCheck.js';
+import { isTextbookAllowed } from '../utils/textbookLevel.js';
 
 /** Games on the choice page (key = GamesView.activeTab, streakKey = field of the game progress) */
 // Easy games first (the youngest find them at once), sentence building and conditionals last
@@ -313,48 +314,36 @@ export const GamesView = {
     const rawWords = round.words;
     const poolData = store.getStudentVocabularyPool(studentId);
 
-    // Build candidate translations pool for unique distractors
-    const translationPool = new Set();
-    (poolData.allWords || []).forEach(w => {
-      if (w && w.translation && w.translation.trim()) {
-        translationPool.add(cleanTranslation(w.translation));
-      }
-    });
+    // Distractors: the student's own words first, then textbooks of the same or a lower level only —
+    // a student of English World 1 must not see words of English World 2, Project 2 or Speak Out A2 (utils/textbookLevel.js)
+    const currentTb = store.getGameTextbook(studentId);
+    const allowedWords = [
+      ...(poolData.allWords || []).filter(w => w && isTextbookAllowed(w.textbook, currentTb)),
+      ...Object.entries(store.state.textbookVocabularyPool || {})
+        .filter(([tb, list]) => Array.isArray(list) && isTextbookAllowed(tb, currentTb))
+        .flatMap(([, list]) => list)
+    ].filter(w => w && w.word && w.word.trim() && w.translation && w.translation.trim());
 
-    if (store.state.textbookVocabularyPool) {
-      Object.values(store.state.textbookVocabularyPool).forEach(list => {
-        if (Array.isArray(list)) {
-          list.forEach(w => {
-            if (w && w.translation && w.translation.trim()) {
-              translationPool.add(cleanTranslation(w.translation));
-            }
-          });
-        }
-      });
+    const translationPool = new Set(allowedWords.map(w => cleanTranslation(w.translation)));
+    const englishPool = new Set(allowedWords.map(w => cleanEnglishWord(w.word)));
+    // Ready-made words only when the textbooks give too few (they are not of the lowest level)
+    if (translationPool.size < 12) {
+      ['исчезать', 'приключение', 'вызов, испытание', 'знания', 'праздновать',
+        'воображать', 'открывать, исследовать', 'защищать', 'улучшать', 'вдохновлять',
+        'путешествие', 'победа', 'успех', 'терпение', 'открытие', 'внимание',
+        'развитие', 'надежда', 'память', 'мечта', 'свобода', 'будущее',
+        'согласие', 'решение', 'подарок', 'беседа', 'прощение', 'возможность',
+        'достижение', 'сокровище', 'мудрость', 'радость', 'опыт', 'дружба',
+        'путешественник', 'чудо', 'природа', 'награда', 'волнение', 'тайна'].forEach(t => translationPool.add(t));
     }
-
-    const fallbackTranslations = [
-      'исчезать', 'приключение', 'вызов, испытание', 'знания', 'праздновать',
-      'воображать', 'открывать, исследовать', 'защищать', 'улучшать', 'вдохновлять',
-      'путешествие', 'победа', 'успех', 'терпение', 'открытие', 'внимание',
-      'развитие', 'надежда', 'память', 'мечта', 'свобода', 'будущее',
-      'согласие', 'решение', 'подарок', 'беседа', 'прощение', 'возможность',
-      'достижение', 'сокровище', 'мудрость', 'радость', 'опыт', 'дружба',
-      'путешественник', 'чудо', 'природа', 'награда', 'волнение', 'тайна'
-    ];
-    fallbackTranslations.forEach(t => translationPool.add(t));
+    if (englishPool.size < 12) {
+      ['adventure', 'challenge', 'knowledge', 'celebrate', 'imagine', 'discover', 'protect', 'improve', 'journey', 'victory',
+        'success', 'patience', 'memory', 'dream', 'freedom', 'future', 'decision', 'present', 'treasure', 'friendship']
+        .forEach(w => englishPool.add(w));
+    }
 
     const candidateTranslationsList = Array.from(translationPool);
     const shuffle = (arr) => [...arr].sort(() => Math.random() - 0.5);
-
-    // English words for "Russian → English" choices (the student's own words first, then the textbooks')
-    const englishPool = new Set();
-    (poolData.allWords || []).forEach(w => { if (w && w.word && w.word.trim()) englishPool.add(cleanEnglishWord(w.word)); });
-    Object.values(store.state.textbookVocabularyPool || {}).forEach(list => {
-      if (Array.isArray(list)) list.forEach(w => { if (w && w.word && w.word.trim()) englishPool.add(cleanEnglishWord(w.word)); });
-    });
-    ['adventure', 'challenge', 'knowledge', 'celebrate', 'imagine', 'discover', 'protect', 'improve', 'journey', 'victory', 'success', 'patience', 'memory', 'dream', 'freedom', 'future', 'decision', 'present', 'treasure', 'friendship']
-      .forEach(w => englishPool.add(w));
     const englishList = Array.from(englishPool);
 
     // Kinds of questions by step of the word cycle (store.getWordGameRound):

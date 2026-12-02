@@ -43,6 +43,7 @@ export const ScoringView = {
   filterGroup: 'all',
   filterCategory: 'all', // categoryKey of a record
   filterType: 'all', // 'all' | 'add' | 'deduct'
+  sortOrder: 'date-desc', // 'date-desc' | 'date-asc' | 'points-desc' | 'points-asc'
   visibleCount: PAGE_SIZE,
 
   /** Records matching everything except the category (the category list is built from them) */
@@ -106,29 +107,29 @@ export const ScoringView = {
 
       return `
         <tr>
-          <td>
+          <td class="score-cell-date">
             <div class="text-xs text-muted">${new Date(r.date).toLocaleDateString('ru-RU')}</div>
           </td>
-          <td>
+          <td class="score-cell-student">
             <div class="font-semibold">${student ? student.fullName : '—'}</div>
             <div class="text-xs text-muted">${student ? formatGrade(student.grade) + ' • Баланс: ' + student.totalPoints + ' ⭐' : ''}</div>
           </td>
-          <td>
+          <td class="score-cell-category">
             <span class="badge ${isPositive ? 'badge-planned' : 'badge-cancelled'}">${esc(r.category) || 'Без категории'}</span>
           </td>
-          <td>
+          <td class="score-cell-points">
             ${isPositive ? `
               <span class="badge badge-completed" style="font-size:0.85rem; font-weight:700;">+${r.points} ⭐</span>
             ` : `
               <span class="badge badge-cancelled" style="background:#fee2e2; color:#991b1b; border:1px solid #fca5a5; font-size:0.85rem; font-weight:700;">${r.points} ⭐</span>
             `}
           </td>
-          <td>${teacher ? teacher.fullName : 'Администратор'}</td>
-          <td>
+          <td class="score-cell-teacher" data-label="Преподаватель">${teacher ? teacher.fullName : 'Администратор'}</td>
+          <td class="score-cell-comment">
             <div style="max-width: 340px; font-size:var(--font-size-xs); color:var(--color-text-secondary);">${esc(r.comment) || '—'}</div>
           </td>
           ${isAdmin ? `
-            <td style="text-align:right;">
+            <td class="score-cell-action" style="text-align:right;">
               <button class="btn btn-ghost btn-sm btn-delete-score" data-id="${r.id}" title="Отменить операцию" style="color:var(--color-danger)">🗑️</button>
             </td>
           ` : ''}
@@ -137,11 +138,25 @@ export const ScoringView = {
     }).join('');
   },
 
+  /** Records in the chosen order; equal points keep the newest first */
+  sortRecords(records) {
+    const time = (r) => new Date(r.date).getTime() || 0;
+    const pts = (r) => Number(r.points) || 0;
+    const byDate = (a, b) => time(b) - time(a);
+    const order = {
+      'date-desc': byDate,
+      'date-asc': (a, b) => time(a) - time(b),
+      'points-desc': (a, b) => pts(b) - pts(a) || byDate(a, b),
+      'points-asc': (a, b) => pts(a) - pts(b) || byDate(a, b)
+    }[this.sortOrder] || byDate;
+    return [...records].sort(order);
+  },
+
   /** Redraws the list only, so typing in the search box keeps its focus */
   updateResults(container) {
     const isAdmin = auth.isAdmin();
     const base = this.getBaseRecords();
-    const records = this.filterCategory === 'all' ? base : base.filter(r => categoryKey(r) === this.filterCategory);
+    const records = this.sortRecords(this.filterCategory === 'all' ? base : base.filter(r => categoryKey(r) === this.filterCategory));
     const total = records.reduce((sum, r) => sum + (Number(r.points) || 0), 0);
 
     container.querySelector('#filter-score-category').innerHTML = this.renderCategoryOptions(base);
@@ -209,6 +224,16 @@ export const ScoringView = {
           </select>
         </div>
 
+        <div class="filter-item">
+          <label class="form-label" style="margin:0; font-size:var(--font-size-xs);">Сортировка:</label>
+          <select id="filter-score-sort" class="form-control">
+            <option value="date-desc" ${this.sortOrder === 'date-desc' ? 'selected' : ''}>📅 Сначала новые</option>
+            <option value="date-asc" ${this.sortOrder === 'date-asc' ? 'selected' : ''}>📅 Сначала старые</option>
+            <option value="points-desc" ${this.sortOrder === 'points-desc' ? 'selected' : ''}>⬇️ Баллы: от большего к меньшему</option>
+            <option value="points-asc" ${this.sortOrder === 'points-asc' ? 'selected' : ''}>⬆️ Баллы: от меньшего к большему</option>
+          </select>
+        </div>
+
         <button type="button" class="btn btn-ghost btn-sm" id="btn-score-reset">✕ Сбросить</button>
       </div>
 
@@ -217,7 +242,7 @@ export const ScoringView = {
       <!-- Scores Table & Timeline -->
       <div class="card" style="padding: 0; overflow:hidden;">
         <div class="table-responsive">
-          <table class="data-table">
+          <table class="data-table score-table">
             <thead>
               <tr>
                 <th>Дата</th>
@@ -266,11 +291,17 @@ export const ScoringView = {
       refilter();
     });
 
+    container.querySelector('#filter-score-sort')?.addEventListener('change', (e) => {
+      this.sortOrder = e.target.value;
+      refilter();
+    });
+
     container.querySelector('#btn-score-reset')?.addEventListener('click', () => {
       this.searchQuery = '';
       this.filterGroup = 'all';
       this.filterCategory = 'all';
       this.filterType = 'all';
+      this.sortOrder = 'date-desc';
       this.visibleCount = PAGE_SIZE;
       this.render(container);
     });

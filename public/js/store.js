@@ -9,10 +9,11 @@ import { trackGameEnd } from './analytics.js';
 import { GAME_RULES, viewLedger, playGame, migrateLedger, easyGameCheck } from './shared/gameStreak.js';
 
 // Shop titles and secret titles live in the shared shop rules (the server checks purchases with them)
-import { SECRET_TITLE_NAMES, DEFAULT_TITLES } from './shared/shopRules.js';
+import { SECRET_TITLE_NAMES, DEFAULT_TITLES, staffItemDiscount, staffItemPrice } from './shared/shopRules.js';
 export { SECRET_TITLE_NAMES, DEFAULT_TITLES };
 import { apiRequest, getServerConfig, onUnauthorized } from './api.js';
 import { logger } from './utils/logger.js';
+import { isTextbookAllowed } from './utils/textbookLevel.js';
 import { toast } from './components/toast.js';
 
 const LEGACY_STORAGE_KEYS = ['step_into_future_crm_v1', 'step_into_future_crm_v2', 'step_into_future_crm_v3', 'step_into_future_crm_v4', 'step_into_future_crm_v5', 'step_into_future_crm_v6'];
@@ -2819,6 +2820,30 @@ class Store {
     return { ...lesson, ...moved };
   }
 
+  /**
+   * The lesson going on right now (from 10 minutes before its start to 10 minutes after its end), with all its groups
+   * (a joined lesson has several). null when there is no lesson now. Respects the admin's teacher filter.
+   */
+  getLessonNow(now = new Date()) {
+    const monday = new Date(now);
+    monday.setDate(now.getDate() - ((now.getDay() + 6) % 7));
+    const todayIdx = now.getDay() === 0 ? 7 : now.getDay();
+    const todayStr = this.todayDateStr(now);
+    const minutes = now.getHours() * 60 + now.getMinutes();
+    const toMin = (t) => { const m = String(t || '').match(/(\d{1,2}):(\d{2})/); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+    const lessons = (this.getWeekSchedule(monday).lessons || []).filter(l =>
+      (l.dayIndex === todayIdx || l.date === todayStr) && !l.isVacationPaused && l.status !== 'cancelled' && l.status !== 'vacation');
+    for (const l of lessons) {
+      const [a, b] = String(l.time || '').split('-');
+      const start = toMin(a);
+      const end = toMin(b) ?? (start !== null ? start + 90 : null);
+      if (start === null || minutes < start - 10 || minutes > end + 10) continue;
+      const groupIds = [...new Set([l.groupId, ...(l.linkedGroupIds || [])])].filter(id => id && this.getGroupById(id));
+      if (groupIds.length) return { lesson: l, groupIds, time: l.time };
+    }
+    return null;
+  }
+
   getWeekSchedule(mondayDate, filter = {}) {
     const monday = new Date(mondayDate);
     monday.setHours(0, 0, 0, 0);
@@ -4977,12 +5002,14 @@ class Store {
     const keyOf = (w) => String(w.word).toLowerCase().trim();
     const shuffle = (arr) => [...arr].sort(() => Math.random() - 0.5);
     const seen = new Set();
+    const group = student?.groupId ? this.getGroupById(student.groupId) : null;
+    const currentTb = this.getGameTextbook(studentId);
     const words = (this.getStudentVocabularyPool(studentId).allWords || [])
       .filter(w => w && w.word && w.word.trim() && w.translation && w.translation.trim())
+      // no words of a higher textbook than the student's own (utils/textbookLevel.js)
+      .filter(w => isTextbookAllowed(w.textbook, currentTb))
       .filter(w => { const k = keyOf(w); if (seen.has(k)) return false; seen.add(k); return true; });
 
-    const group = student?.groupId ? this.getGroupById(student.groupId) : null;
-    const currentTb = group?.textbook || student?.textbook || '';
     const order = (w) => (Number(w.monthNumber) || 0) * 100 + (Number(w.lessonNumber) || 0);
     const lessonWords = words.filter(w => order(w) > 0 && (!currentTb || w.textbook === currentTb));
     const latest = lessonWords.reduce((max, w) => Math.max(max, order(w)), 0);
@@ -5022,6 +5049,13 @@ class Store {
         mix: 'Повторение: новые и старые слова'
       }[phase]
     };
+  }
+
+  /** The textbook a student's word games are limited by: the group's one, else the student's own */
+  getGameTextbook(studentId) {
+    const student = this.getStudentById(studentId);
+    const group = student?.groupId ? this.getGroupById(student.groupId) : null;
+    return group?.textbook || student?.textbook || '';
   }
 
   /** student.wordGame for the given lesson (a different lesson starts the cycle again; misses are kept) */
@@ -5094,6 +5128,9 @@ class Store {
       description: itemData.description?.trim() || '',
       price: Math.max(1, Number(itemData.price) || 100),
       photoUrl: itemData.photoUrl?.trim() || 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=400&auto=format&fit=crop&q=80',
+      buyUrl: String(itemData.buyUrl || '').trim(), // where to buy it: the server hides it from students (src/lib/rules.js)
+      discount: staffItemDiscount(itemData),
+      outOfStock: !!itemData.outOfStock,
       category: 'staff',
       createdAt: new Date().toISOString()
     };
@@ -5112,6 +5149,9 @@ class Store {
         ...itemData,
         price: Math.max(1, Number(itemData.price !== undefined ? itemData.price : this.state.shopItems[idx].price))
       };
+      const it = this.state.shopItems[idx];
+      it.discount = staffItemDiscount(it);
+      it.outOfStock = !!it.outOfStock;
       this.saveState(true);
       return this.state.shopItems[idx];
     }
@@ -5237,6 +5277,14 @@ class Store {
       }
       item = { ...item, price: GAME_RULES.FREEZE_PRICE, id: 'streak_freeze', name: '❄️ Заморозка серии', icon: '❄️' };
     }
+    if (item.type === 'staff') {
+      // School goods: the catalog's price after the discount, not the one on the button (the server checks it too)
+      const shopItem = this.getShopItemById(item.id);
+      if (!shopItem) return { success: false, message: 'Товар не найден' };
+      if (shopItem.outOfStock) return { success: false, message: 'Этого товара сейчас нет в наличии' };
+      // 1 ⭐ = 1 ₸: fullPrice is what the school pays for the item (the admin's order calculator)
+      item = { ...item, price: staffItemPrice(shopItem), fullPrice: Math.max(0, Math.round(Number(shopItem.price) || 0)), discount: staffItemDiscount(shopItem) || undefined };
+    }
     const price = Math.max(0, Number(item.price) || 0);
     const currentBalance = student.totalPoints || 0;
 
@@ -5287,6 +5335,8 @@ class Store {
       itemName: item.name || item.text || item.value || 'Товар',
       itemIcon: item.icon || item.photoUrl || item.value || '🛍️',
       price,
+      ...(item.discount ? { discount: item.discount } : {}),
+      ...(item.type === 'staff' ? { fullPrice: item.fullPrice } : {}),
       date: new Date().toISOString(),
       status: 'completed'
     };
@@ -5302,6 +5352,41 @@ class Store {
       remainingBalance: student.totalPoints,
       message: `Покупка «${purchaseRecord.itemName}» успешно оформлена за ${price} ⭐!`
     };
+  }
+
+  /**
+   * School goods are not kept in stock: after a student buys one, staff order it online.
+   * Mark one purchase or several (ids) as ordered by the school, or take the mark back.
+   */
+  setPurchaseOrdered(ids, ordered, by = 'Преподаватель') {
+    const list = (Array.isArray(ids) ? ids : [ids])
+      .map(id => (this.state.purchases || []).find(p => p.id === id))
+      .filter(p => p && p.status !== 'cancelled' && !p.issuedAt);
+    if (!list.length) return { success: false, message: 'Нечего отмечать' };
+    const now = new Date().toISOString();
+    list.forEach(p => {
+      if (ordered) { p.orderedAt = now; p.orderedBy = by; } else { delete p.orderedAt; delete p.orderedBy; }
+    });
+    this.saveState(true);
+    if (list.length > 1) return { success: true, message: `🛒 Отмечено заказанными: ${list.length}` };
+    const p = list[0];
+    return { success: true, message: ordered ? `🛒 «${p.itemName}» для ${p.studentName}: заказано` : `«${p.itemName}» снова во вкладке «Купили»` };
+  }
+
+  /** School goods: staff mark an order as handed to the student (issued) or take the mark back */
+  setPurchaseIssued(purchaseId, issued, by = 'Преподаватель') {
+    const purchase = (this.state.purchases || []).find(p => p.id === purchaseId);
+    if (!purchase) return { success: false, message: 'Запись о покупке не найдена' };
+    if (issued && purchase.status === 'cancelled') return { success: false, message: 'Покупка отменена — выдавать нечего' };
+    if (issued) {
+      purchase.issuedAt = new Date().toISOString();
+      purchase.issuedBy = by;
+    } else {
+      delete purchase.issuedAt;
+      delete purchase.issuedBy;
+    }
+    this.saveState(true);
+    return { success: true, message: issued ? `🎁 «${purchase.itemName}» выдано: ${purchase.studentName}` : `«${purchase.itemName}» снова в списке «Заказали»` };
   }
 
   cancelPurchase(purchaseId, cancelledBy = 'Преподаватель') {

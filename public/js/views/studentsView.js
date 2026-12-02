@@ -2,6 +2,7 @@
  * Students Management View - Full CRUD, Search, Filter by Group/Level, and Student Details
  */
 
+import { renderPointsChart, bindPointsChart } from '../components/pointsChart.js';
 import { store, formatGrade, gradeSelectHtml } from '../store.js';
 import { auth } from '../auth.js';
 import { modal } from '../components/modal.js';
@@ -544,7 +545,6 @@ export const StudentsView = {
 
     const group = store.getGroupById(student.groupId);
     const pointsHistory = store.getPointRecords(studentId);
-    const lessons = store.getSchedule({ studentId });
     const purchases = store.getPurchases ? store.getPurchases({ studentId }) : [];
 
     const academicMonths = store.getAcademicMonthsList();
@@ -560,7 +560,7 @@ export const StudentsView = {
     modal.open({
       title: `Профиль ученика: ${student.fullName}`,
       bodyHtml: `
-        <div style="display:flex; flex-direction:column; gap:var(--space-5);">
+        <div class="student-profile" style="display:flex; flex-direction:column; gap:var(--space-5);">
           <!-- Summary Header -->
           <div style="display:flex; align-items:center; justify-content:space-between; background:var(--color-bg-app); padding:var(--space-4); border-radius:var(--radius-lg); border:1px solid var(--color-border); gap: var(--space-4); flex-wrap:wrap;">
             <div style="display:flex; align-items:center; gap:var(--space-4);">
@@ -695,34 +695,10 @@ export const StudentsView = {
             `}
           </div>
 
-          <!-- 2 Nearest Lessons -->
+          <!-- Points by day (instead of the nearest lessons) -->
           <div>
-            <h4 style="margin-bottom:var(--space-3); font-size:var(--font-size-sm); display:flex; justify-content:space-between; align-items:center;">
-              <span>📅 Ближайшие занятия</span>
-              <span class="text-xs text-muted">2 ближайших урока</span>
-            </h4>
-            ${(() => {
-              const nearest = lessons.filter(l => l.status === 'planned').slice(0, 2);
-              if (nearest.length === 0) {
-                return '<div class="text-sm text-muted">Нет запланированных занятий на ближайшее время.</div>';
-              }
-              return `
-                <div style="display:flex; flex-direction:column; gap:var(--space-2);">
-                  ${nearest.map(l => {
-                    const teacher = store.getTeacherById(l.teacherId);
-                    return `
-                      <div style="padding:var(--space-3); background:var(--color-bg-app); border-radius:var(--radius-md); font-size:var(--font-size-xs); display:flex; justify-content:space-between; align-items:center; border-left:3px solid var(--color-primary);">
-                        <div>
-                          <strong>⏰ ${l.dayOfWeek} ${l.time} ${l.date ? `(${l.date})` : ''}</strong> — ${l.topic}
-                          <div class="text-muted" style="margin-top:2px;">${l.groupId ? `Групповой урок • ` : `Индивидуальный • `} Преподаватель: ${teacher ? teacher.fullName : '—'} • ${l.format}</div>
-                        </div>
-                        <span class="badge badge-planned">⏳ Запланирован</span>
-                      </div>
-                    `;
-                  }).join('')}
-                </div>
-              `;
-            })()}
+            <h4 style="margin-bottom:var(--space-3); font-size:var(--font-size-sm);">📈 Баллы по дням</h4>
+            <div class="points-chart-mount">${renderPointsChart(pointsHistory, 'month')}</div>
           </div>
         </div>
       `,
@@ -740,6 +716,7 @@ export const StudentsView = {
         </div>
       `,
       onOpen: () => {
+        bindPointsChart(document.getElementById('main-modal'), pointsHistory);
         document.getElementById('btn-profile-back')?.addEventListener('click', () => onBack());
         document.querySelector('.btn-modal-delete-student')?.addEventListener('click', (e) => {
           const id = e.currentTarget.getAttribute('data-id');

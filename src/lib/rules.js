@@ -102,6 +102,11 @@ export function sanitizeRow(user, coll, id, data) {
       return (data.studentId === user.uid || String(id).startsWith(user.uid + '_')) ? data : undefined;
     case 'activityLogs':
       return undefined;
+    case 'shopItems': {
+      // "Where to buy" links of school goods are for teachers and the admin only
+      const { buyUrl, ...rest } = data;
+      return rest;
+    }
     default:
       return data;
   }

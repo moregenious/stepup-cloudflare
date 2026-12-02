@@ -209,8 +209,8 @@ export const StudentCabinet = {
               <tr>
                 <th style="width: 70px; text-align: center;">Место</th>
                 <th>${isSchoolScope ? 'Ученик школы' : 'Ученик группы'}</th>
-                <th style="text-align: center;">➕ Начислено</th>
-                <th style="text-align: center;">➖ Списано</th>
+                <th class="lb-col-detail" style="text-align: center;">➕ Начислено</th>
+                <th class="lb-col-detail" style="text-align: center;">➖ Списано</th>
                 <th style="text-align: right;">⭐ Итог за ${currentMonth.shortName}</th>
               </tr>
             </thead>
@@ -242,6 +242,7 @@ export const StudentCabinet = {
                             ${isMe ? '<span class="badge badge-completed" style="font-size:0.65rem;">Это вы</span>' : ''}
                             ${itemGroup ? `<span class="badge" style="font-size:0.65rem; background:#e0e7ff; color:#3730a3;">${itemGroup.name}</span>` : `<span class="text-xs text-muted">(${formatGrade(item.grade) || 'Ученик'})</span>`}
                           </div>
+                          <div class="lb-mobile-breakdown"><span class="breakdown-add">+${item.addedPoints}</span> · <span class="breakdown-deduct">${item.deductedPoints > 0 ? `−${item.deductedPoints}` : '0'}</span></div>
                           ${itemStudent?.studentTitle ? `
                             <div style="margin-top:2px;">
                               <span class="student-title-badge light" style="font-size:0.68rem; padding: 1px 8px;">
@@ -252,10 +253,10 @@ export const StudentCabinet = {
                         </div>
                       </div>
                     </td>
-                    <td style="text-align: center;">
+                    <td class="lb-col-detail" style="text-align: center;">
                       <span class="breakdown-add">+${item.addedPoints}</span>
                     </td>
-                    <td style="text-align: center;">
+                    <td class="lb-col-detail" style="text-align: center;">
                       <span class="breakdown-deduct">${item.deductedPoints > 0 ? `-${item.deductedPoints}` : '0'}</span>
                     </td>
                     <td style="text-align: right;">

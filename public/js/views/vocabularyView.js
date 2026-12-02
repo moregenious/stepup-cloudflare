@@ -7,7 +7,7 @@ import { store } from '../store.js';
 import { auth } from '../auth.js';
 import { modal } from '../components/modal.js';
 import { toast } from '../components/toast.js';
-import { parseVocabAny } from '../utils/docxParser.js';
+import { parseVocabAny, vocabParseHint } from '../utils/docxParser.js';
 
 export const VocabularyView = {
   selectedTextbook: 'all',
@@ -635,38 +635,19 @@ export const VocabularyView = {
             if (container) this.render(container);
           };
 
-          // 1. Primary: Browser-native Docx / Text Parser (100% client-side, works offline & on Vercel)
+          // Read in the browser (.docx / .txt); there is no server-side reader on Cloudflare
+          let clientRes = null;
           try {
-            const clientRes = await parseVocabAny(file);
+            clientRes = await parseVocabAny(file);
             if (clientRes && clientRes.success && clientRes.words && clientRes.words.length > 0) {
               applyWords(clientRes.words);
               return;
             }
           } catch (clientErr) {
-            console.warn('Client-side vocab parse warning, trying server fallback:', clientErr);
+            console.warn('Vocab parse error:', clientErr);
+            clientRes = { success: false, error: clientErr?.message };
           }
-
-          // 2. Server-side fallback (if running with local Python server)
-          try {
-            const formData = new FormData();
-            formData.append('file', file);
-
-            const res = await fetch('/api/parse-vocab-doc', {
-              method: 'POST',
-              body: formData
-            });
-
-            const data = await res.json();
-            if (!data.success || !data.words || data.words.length === 0) {
-              toast.warning(data.error || 'В документе не найдены новые слова');
-              return;
-            }
-
-            applyWords(data.words);
-          } catch (err) {
-            console.error('Docx vocab parse error:', err);
-            toast.error('Не удалось найти слова в документе. Проверьте формат файла.');
-          }
+          toast.warning(vocabParseHint(file, clientRes));
         };
 
         dropzone?.addEventListener('click', () => fileInput?.click());

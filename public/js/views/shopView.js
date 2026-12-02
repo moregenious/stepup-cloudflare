@@ -8,6 +8,7 @@
 
 import { store } from '../store.js';
 import { GAME_RULES } from '../shared/gameStreak.js';
+import { staffItemDiscount, staffItemPrice } from '../shared/shopRules.js';
 import { auth } from '../auth.js';
 import { modal } from '../components/modal.js';
 import { toast } from '../components/toast.js';
@@ -17,6 +18,11 @@ export const ShopView = {
   activeTab: 'customization', // 'customization' | 'staff' | 'purchases'
   subCustomTab: 'avatars',    // 'avatars' | 'frames' | 'titles'
   filterStudent: 'all',
+  purchaseCategory: 'staff', // purchases tab (staff): 'staff' | 'all' | 'looks' | 'freeze'
+  purchaseGroup: undefined,  // 'live' (groups having a lesson now) | 'all' | group id; chosen on first open
+  purchaseSearch: '',
+  purchaseIssue: 'new', // merch orders (staff): 'new' — bought, the school has not ordered it yet | 'ordered' — ordered online, waiting | 'issued' — handed out
+  calcPeriod: 'toorder', // admin's order calculator: 'toorder' (not ordered yet) | 'week' | 'lastweek' | 'month' | 'all'
 
   getActiveStudent() {
     if (auth.isStudent()) {
@@ -79,7 +85,7 @@ export const ShopView = {
               <div style="background: rgba(255, 255, 255, 0.15); padding: 8px 16px; border-radius: var(--radius-lg); border: 1px solid rgba(255, 255, 255, 0.25); display: flex; align-items: center; gap: 8px;">
                 <span style="font-size: 1.2rem;">👨‍🏫</span>
                 <div style="font-size: 0.82rem; font-weight: 700; color: #fef08a;">
-                  Панель преподавателя / Администратора: просмотр каталога, настройка Staff и отмена покупок
+                  Панель преподавателя / Администратора: просмотр каталога, настройка Stuff и отмена покупок
                 </div>
               </div>
             `}
@@ -95,7 +101,7 @@ export const ShopView = {
             <span>🔥 Серия</span>
           </button>
           <button type="button" class="btn ${this.activeTab === 'staff' ? 'btn-primary' : 'btn-ghost'} shop-main-tab" data-tab="staff" style="font-weight: 700; font-size: 0.95rem;">
-            <span>🎒 Staff (Мерч и товары)</span>
+            <span>🎒 Stuff (Мерч и товары)</span>
           </button>
           <button type="button" class="btn ${this.activeTab === 'purchases' ? 'btn-primary' : 'btn-ghost'} shop-main-tab" data-tab="purchases" style="font-weight: 700; font-size: 0.95rem;">
             <span>📜 ${isStudent ? 'Мои покупки' : 'Покупки учеников и возвраты'}</span>
@@ -380,7 +386,7 @@ export const ShopView = {
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-4); flex-wrap: wrap; gap: 10px;">
           <div>
             <h3 style="margin: 0; font-size: 1.2rem; color: var(--color-text-main);">
-              🎒 Школьные товары, мерч и сертификаты (Staff)
+              🎒 Школьные товары, мерч и сертификаты (Stuff)
             </h3>
             <p style="margin: 2px 0 0 0; font-size: var(--font-size-xs); color: var(--color-text-muted);">
               Реальные сувениры и полезные подарки от школы за учебные достижения
@@ -389,7 +395,7 @@ export const ShopView = {
 
           ${isAdmin ? `
             <button type="button" class="btn btn-primary" id="btn-add-staff-item" style="font-weight: 700;">
-              ➕ Добавить товар Staff
+              ➕ Добавить товар Stuff
             </button>
           ` : ''}
         </div>
@@ -402,12 +408,18 @@ export const ShopView = {
           </div>
         ` : `
           <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: var(--space-5);">
-            ${items.map(item => `
-              <div class="card" style="padding: 0; overflow: hidden; border: 1.5px solid var(--color-border); border-radius: var(--radius-xl); display: flex; flex-direction: column; justify-content: space-between; background: var(--color-bg-card); box-shadow: var(--shadow-sm);">
+            ${items.map(item => {
+              const d = staffItemDiscount(item);
+              const finalPrice = staffItemPrice(item);
+              const oos = !!item.outOfStock;
+              return `
+              <div class="card staff-item-card ${oos ? 'is-oos' : ''}" style="padding: 0; overflow: hidden; border: 1.5px solid var(--color-border); border-radius: var(--radius-xl); display: flex; flex-direction: column; justify-content: space-between; background: var(--color-bg-card); box-shadow: var(--shadow-sm);">
                 <div style="width: 100%; height: 180px; background: #f1f5f9; overflow: hidden; position: relative;">
-                  <img src="${item.photoUrl}" alt="${item.name}" style="width: 100%; height: 100%; object-fit: cover; display: block;" onerror="this.src='https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=400&auto=format&fit=crop&q=80'" />
-                  <div style="position: absolute; top: 10px; right: 10px; background: rgba(0,0,0,0.75); color: #fef08a; padding: 4px 10px; border-radius: var(--radius-full); font-weight: 800; font-size: 0.85rem; backdrop-filter: blur(4px);">
-                    ⭐ ${item.price} баллов
+                  <img class="staff-item-photo" src="${item.photoUrl}" alt="${item.name}" style="width: 100%; height: 100%; object-fit: cover; display: block;" onerror="this.src='https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=400&auto=format&fit=crop&q=80'" />
+                  ${d ? `<div class="staff-sale-badge">−${d}%</div>` : ''}
+                  ${oos ? '<div class="staff-oos-badge">Нет в наличии</div>' : ''}
+                  <div class="staff-price-badge" style="position: absolute; top: 10px; right: 10px; background: rgba(0,0,0,0.75); color: #fef08a; padding: 4px 10px; border-radius: var(--radius-full); font-weight: 800; font-size: 0.85rem; backdrop-filter: blur(4px);">
+                    ${d ? `<s class="staff-old-price">${item.price}</s> ` : ''}⭐ ${finalPrice} баллов
                   </div>
                 </div>
 
@@ -415,31 +427,42 @@ export const ShopView = {
                   <div>
                     <h4 style="margin: 0 0 6px 0; font-size: 1.05rem; font-weight: 800; color: var(--color-text-main);">${item.name}</h4>
                     <p style="margin: 0; font-size: 0.8rem; color: var(--color-text-muted); line-height: 1.4;">${item.description || 'Школьный сувенир Step Up English'}</p>
+                    ${!isStudent && /^https?:\/\//i.test(item.buyUrl || '') ? `
+                      <a class="staff-buy-link" href="${item.buyUrl.replace(/"/g, '&quot;')}" target="_blank" rel="noopener noreferrer" title="Видят только учителя и админ">🔗 Где купить</a>
+                    ` : ''}
                   </div>
 
                   <div style="margin-top: var(--space-4); padding-top: var(--space-3); border-top: 1px solid var(--color-border-subtle); display: flex; justify-content: space-between; align-items: center; gap: 8px;">
-                    ${isStudent ? `
-                      <button type="button" class="btn btn-primary btn-order-staff" data-id="${item.id}" data-name="${item.name}" data-price="${item.price}" data-photo="${item.photoUrl}" style="width: 100%; font-weight: 700;">
-                        Заказать за ${item.price} ⭐
+                    ${isStudent ? (oos ? `
+                      <button type="button" class="btn btn-secondary" disabled style="width: 100%; font-weight: 700;">
+                        🚫 Нет в наличии
                       </button>
                     ` : `
-                      <div style="display: flex; gap: 6px; width: 100%;">
+                      <button type="button" class="btn btn-primary btn-order-staff" data-id="${item.id}" data-name="${item.name}" data-price="${finalPrice}" data-photo="${item.photoUrl}" style="width: 100%; font-weight: 700;">
+                        Заказать за ${d ? `<s class="staff-old-price-btn">${item.price}</s> ` : ''}${finalPrice} ⭐
+                      </button>
+                    `) : `
+                      <div style="display: flex; gap: 6px; width: 100%; flex-wrap: wrap;">
                         ${isAdmin ? `
                           <button type="button" class="btn btn-secondary btn-sm btn-edit-staff" data-id="${item.id}" style="flex: 1; font-weight: 700;">
                             ✏️ Изменить
+                          </button>
+                          <button type="button" class="btn btn-ghost btn-sm btn-toggle-oos" data-id="${item.id}" title="${oos ? 'Снова продавать' : 'Пометить «Отсутствует»: дети не смогут купить'}">
+                            ${oos ? '✅ В наличии' : '🚫 Отсутствует'}
                           </button>
                           <button type="button" class="btn btn-ghost btn-sm btn-delete-staff" data-id="${item.id}" style="color: var(--color-danger);" title="Удалить товар">
                             🗑️
                           </button>
                         ` : `
-                          <span style="font-size: 0.8rem; color: var(--color-text-muted); font-weight: 600;">Доступно для заказа учениками</span>
+                          <span style="font-size: 0.8rem; color: var(--color-text-muted); font-weight: 600;">${oos ? '🚫 Сейчас нет в наличии' : 'Доступно для заказа учениками'}</span>
                         `}
                       </div>
                     `}
                   </div>
                 </div>
               </div>
-            `).join('')}
+            `;
+            }).join('')}
           </div>
         `}
       </div>
@@ -447,11 +470,183 @@ export const ShopView = {
   },
 
   // -------------------------------------------------------------
+  // ADMIN: ORDER CALCULATOR (weekly bulk purchase of school goods)
+  // -------------------------------------------------------------
+  /** Start / end of the calculator's period: this week from Monday, last week, this month or all time */
+  calcRange(period, now = new Date()) {
+    const day = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const monday = new Date(day); monday.setDate(day.getDate() - ((day.getDay() + 6) % 7));
+    if (period === 'week') return { from: monday, to: null };
+    if (period === 'lastweek') { const from = new Date(monday); from.setDate(monday.getDate() - 7); return { from, to: monday }; }
+    if (period === 'month') return { from: new Date(now.getFullYear(), now.getMonth(), 1), to: null };
+    return { from: null, to: null };
+  },
+
+  /**
+   * Not cancelled orders of school goods for the period, by item: [{ id, name, item, qty, full, paid, units, students }].
+   * 1 ⭐ = 1 ₸: the school spends the full price of an item (full), the student pays it minus the discount (paid).
+   */
+  orderSummary(period) {
+    const { from, to } = this.calcRange(period);
+    const rows = new Map();
+    (store.state.purchases || []).forEach(p => {
+      if (p.type !== 'staff' || p.status === 'cancelled') return;
+      if (period === 'toorder' && (p.orderedAt || p.issuedAt)) return;
+      const t = new Date(p.date);
+      if (from && t < from) return;
+      if (to && t >= to) return;
+      const item = store.getShopItemById(p.itemId);
+      const key = p.itemId || p.itemName;
+      if (!rows.has(key)) rows.set(key, { id: p.itemId, name: item?.name || p.itemName || 'Товар', item, qty: 0, full: 0, paid: 0, units: new Set(), students: [], ids: [] });
+      const r = rows.get(key);
+      const paid = Number(p.price) || 0;
+      const full = Number(p.fullPrice) || paid; // orders before discounts were paid in full
+      r.qty += 1;
+      r.full += full;
+      r.paid += paid;
+      r.units.add(full);
+      r.ids.push(p.id);
+      r.students.push(p.studentName || '');
+    });
+    return [...rows.values()].sort((a, b) => b.qty - a.qty || a.name.localeCompare(b.name, 'ru'));
+  },
+
+  renderOrderCalculator(esc) {
+    const period = this.calcPeriod || 'toorder';
+    const rows = this.orderSummary(period);
+    const money = (n) => `${Math.round(n).toLocaleString('ru-RU')} ₸`;
+    const totalQty = rows.reduce((s, r) => s + r.qty, 0);
+    const totalFull = rows.reduce((s, r) => s + r.full, 0);
+    const totalPaid = rows.reduce((s, r) => s + r.paid, 0);
+    const periods = [['toorder', '🛍 Ещё не заказано'], ['week', 'Эта неделя'], ['lastweek', 'Прошлая неделя'], ['month', 'Этот месяц'], ['all', 'Всё время']];
+    const { from, to } = this.calcRange(period);
+    const fmt = (d) => d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' });
+    const rangeText = from ? `${fmt(from)} – ${fmt(to ? new Date(to.getTime() - 86400000) : new Date())}` : 'за всё время';
+
+    return `
+      <div class="order-calc">
+        <div class="order-calc-head">
+          <div>
+            <div class="order-calc-title">🧮 Калькулятор закупки</div>
+            <div class="order-calc-sub">${period === 'toorder' ? 'Покупки мерча всех групп, которые ещё не заказаны' : `Покупки мерча всех групп ${rangeText}, без отменённых`} · 1 ⭐ = 1 ₸</div>
+          </div>
+          <select id="calc-period" class="form-control">
+            ${periods.map(([k, label]) => `<option value="${k}" ${k === period ? 'selected' : ''}>${label}</option>`).join('')}
+          </select>
+        </div>
+        ${rows.length ? `
+          <div class="order-calc-list">
+            ${rows.map(r => `
+              <div class="order-calc-row">
+                <div class="order-calc-name">
+                  <b>${esc(r.name)}</b>${r.item?.buyUrl ? ` <a class="staff-buy-link" href="${esc(r.item.buyUrl)}" target="_blank" rel="noopener noreferrer">🔗</a>` : ''}
+                  <div class="order-calc-who">${esc(r.students.join(', '))}</div>
+                </div>
+                <div class="order-calc-qty">${r.qty} шт</div>
+                <div class="order-calc-cost">${r.units.size === 1 ? `по ${money([...r.units][0])}` : 'цена менялась'}${r.paid < r.full ? ` · дети заплатили ⭐ ${r.paid}` : ''}</div>
+                <div class="order-calc-sum">${money(r.full)}</div>
+              </div>
+            `).join('')}
+          </div>
+          <div class="order-calc-total">
+            <div>Всего: <b>${totalQty} шт</b></div>
+            <div class="order-calc-money">Расход: <b>${money(totalFull)}</b></div>
+          </div>
+          ${totalPaid < totalFull ? `<div class="order-calc-note">Дети заплатили баллами ⭐ ${totalPaid}, скидки — ${money(totalFull - totalPaid)}</div>` : ''}
+          <div class="order-calc-actions">
+            <button type="button" class="btn btn-sm btn-secondary" id="calc-copy">📋 Скопировать список закупки</button>
+            ${period === 'toorder' ? `<button type="button" class="btn btn-sm btn-order-purchase is-order" id="calc-mark-ordered">🛒 Заказали всё из списка</button>` : ''}
+          </div>
+        ` : `<div class="order-calc-empty">${period === 'toorder' ? 'Всё уже заказано 👍' : 'За этот период заказов мерча нет.'}</div>`}
+      </div>`;
+  },
+
+  // -------------------------------------------------------------
   // TAB 3: PURCHASES & REFUNDING
   // -------------------------------------------------------------
   renderPurchasesTab(student, isStudent, isTeacher, isAdmin) {
-    const filter = isStudent ? { studentId: student?.id } : {};
-    const purchases = store.getPurchases(filter);
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    const CATEGORY_TYPES = { staff: ['staff'], looks: ['avatar', 'frame', 'title'], freeze: ['streak_freeze'] };
+    let purchases = store.getPurchases(isStudent ? { studentId: student?.id } : {});
+
+    // Staff: what kind of purchases and which group — by default the merch of the group that has a lesson right now
+    let filtersHtml = '';
+    if (!isStudent) {
+      const all = purchases;
+      const lessonNow = store.getLessonNow();
+      const groups = store.getGroups();
+      if (this.purchaseGroup === 'live' && !lessonNow) this.purchaseGroup = 'all';
+      if (this.purchaseGroup === undefined) this.purchaseGroup = lessonNow ? 'live' : 'all';
+      const groupIds = this.purchaseGroup === 'live' ? lessonNow.groupIds
+        : this.purchaseGroup === 'all' ? null : [this.purchaseGroup];
+      const words = String(this.purchaseSearch || '').toLowerCase().replace(/ё/g, 'е').split(/\s+/).filter(Boolean);
+      const byGroupAndName = all.filter(p => {
+        if (groupIds) {
+          const gid = store.getStudentById(p.studentId)?.groupId || p.groupId;
+          if (!groupIds.includes(gid)) return false;
+        }
+        if (!words.length) return true;
+        const text = `${p.studentName || ''} ${p.itemName || ''}`.toLowerCase().replace(/ё/g, 'е');
+        return words.every(w => text.includes(w));
+      });
+      const countOf = (cat) => byGroupAndName.filter(p => cat === 'all' || CATEGORY_TYPES[cat].includes(p.type)).length;
+      purchases = byGroupAndName.filter(p => this.purchaseCategory === 'all' || CATEGORY_TYPES[this.purchaseCategory].includes(p.type));
+      // Merch has no stock: "Купили" — the school still has to order it, "Заказали" — ordered online, waiting to be handed out,
+      // "Выдали" — handed out (cancelled orders are only under "Все")
+      const STAGE = {
+        new: (p) => p.status !== 'cancelled' && !p.issuedAt && !p.orderedAt,
+        ordered: (p) => p.status !== 'cancelled' && !p.issuedAt && !!p.orderedAt,
+        issued: (p) => !!p.issuedAt
+      };
+      if (!STAGE[this.purchaseIssue]) this.purchaseIssue = 'new';
+      const merch = purchases;
+      if (this.purchaseCategory === 'staff') {
+        purchases = merch.filter(STAGE[this.purchaseIssue]);
+        if (this.purchaseIssue === 'issued') purchases.sort((a, b) => String(b.issuedAt).localeCompare(String(a.issuedAt)));
+        if (this.purchaseIssue === 'ordered') purchases.sort((a, b) => String(a.orderedAt).localeCompare(String(b.orderedAt)));
+      }
+      const issueTab = (key, label, n) => `<button type="button" class="purchase-issue-tab ${this.purchaseIssue === key ? 'is-on' : ''}" data-issue="${key}">${label} <span class="purchase-cat-count">${n}</span></button>`;
+      const issueHtml = this.purchaseCategory === 'staff' ? `
+        <div class="purchase-issue-tabs" role="tablist">
+          ${issueTab('new', '🛍 Купили', merch.filter(STAGE.new).length)}
+          ${issueTab('ordered', '🛒 Заказали', merch.filter(STAGE.ordered).length)}
+          ${issueTab('issued', '🎁 Выдали', merch.filter(STAGE.issued).length)}
+        </div>` : '';
+      const liveNames = lessonNow ? lessonNow.groupIds.map(id => store.getGroupById(id)?.name).filter(Boolean).join(' + ') : '';
+      const chip = (cat, label) => `<button type="button" class="btn btn-sm ${this.purchaseCategory === cat ? 'btn-primary' : 'btn-ghost'} purchase-cat" data-cat="${cat}">${label} <span class="purchase-cat-count">${countOf(cat)}</span></button>`;
+      filtersHtml = `
+        <div class="purchase-filters">
+          <div class="purchase-cats">
+            ${chip('staff', '🎒 Мерч и товары (Stuff)')}
+            ${chip('all', 'Все')}
+            ${chip('looks', '🎨 Внешний вид')}
+            ${chip('freeze', '❄️ Заморозки')}
+          </div>
+          <div class="purchase-filter-row">
+            <select id="purchase-group" class="form-control">
+              ${lessonNow ? `<option value="live" ${this.purchaseGroup === 'live' ? 'selected' : ''}>🔴 Сейчас на уроке: ${esc(liveNames)}</option>` : ''}
+              <option value="all" ${this.purchaseGroup === 'all' ? 'selected' : ''}>Все группы</option>
+              ${groups.map(g => `<option value="${g.id}" ${this.purchaseGroup === g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}
+            </select>
+            <input type="search" id="purchase-search" class="form-control" placeholder="🔍 Ученик или товар" value="${esc(this.purchaseSearch || '')}" autocomplete="off">
+          </div>
+          ${issueHtml}
+          ${this.purchaseGroup === 'live' ? `<div class="purchase-live-note">🔴 Идёт урок ${esc(lessonNow.time || '')}: показаны покупки учеников ${lessonNow.groupIds.length > 1 ? 'этих групп' : 'этой группы'}. Другую группу можно выбрать в списке.</div>` : ''}
+        </div>`;
+    }
+
+    const calcHtml = !isStudent && isAdmin && this.purchaseCategory === 'staff' ? this.renderOrderCalculator(esc) : '';
+
+    const typeLabel = (t) => ({ avatar: 'Эмодзи-аватар', frame: 'Рамка профиля', title: 'Титул', staff: 'Школьный товар', streak_freeze: 'Заморозка серии' }[t] || t);
+    const emptyText = isStudent || !(store.state.purchases || []).length
+      ? { title: 'Покупок пока нет', desc: 'Здесь будут отображаться все совершенные покупки и заказы мерча.' }
+      : !isStudent && this.purchaseCategory === 'staff'
+        ? ({
+          new: { title: 'Всё заказано', desc: 'Новые покупки мерча появятся здесь. Заказанные в интернете — во вкладке «Заказали».' },
+          ordered: { title: 'Нет заказов в пути', desc: 'Нажмите «🛒 Заказали» у покупки во вкладке «Купили», когда закажете товар.' },
+          issued: { title: 'Пока ничего не выдано', desc: 'Нажмите «🎁 Выдать» у заказа во вкладке «Заказали», и он появится здесь.' }
+        }[this.purchaseIssue])
+        : { title: 'Ничего не найдено', desc: 'Попробуйте другую группу или категорию.' };
 
     return `
       <div>
@@ -465,17 +660,19 @@ export const ShopView = {
             </p>
           </div>
         </div>
+        ${filtersHtml}
+        ${calcHtml}
 
         ${purchases.length === 0 ? `
           <div class="empty-state">
             <div class="empty-state-icon">🛍️</div>
-            <div class="empty-state-title">Покупок пока нет</div>
-            <div class="empty-state-desc">Здесь будут отображаться все совершенные покупки и заказы мерча.</div>
+            <div class="empty-state-title">${emptyText.title}</div>
+            <div class="empty-state-desc">${emptyText.desc}</div>
           </div>
         ` : `
           <div class="card" style="padding: 0; overflow: hidden; border: 1px solid var(--color-border); border-radius: var(--radius-xl);">
-            <div style="overflow-x: auto;">
-              <table class="table" style="margin: 0; width: 100%;">
+            <div class="purchases-scroll">
+              <table class="table purchases-table" style="margin: 0; width: 100%;">
                 <thead>
                   <tr style="background: var(--color-bg-app); border-bottom: 1.5px solid var(--color-border);">
                     ${!isStudent ? '<th style="padding: 12px 16px;">Ученик</th>' : ''}
@@ -490,40 +687,46 @@ export const ShopView = {
                 <tbody>
                   ${purchases.map(p => {
                     const isCancelled = p.status === 'cancelled';
-                    const typeLabel = {
-                      avatar: 'Эмодзи-аватар',
-                      frame: 'Рамка профиля',
-                      title: 'Титул',
-                      staff: 'Школьный товар'
-                    }[p.type] || p.type;
-
+                    const groupName = store.getGroupById(store.getStudentById(p.studentId)?.groupId || p.groupId)?.name || p.groupName || 'Группа';
                     return `
-                      <tr style="${isCancelled ? 'opacity: 0.6; background: rgba(0,0,0,0.02);' : ''}">
+                      <tr class="${isCancelled ? 'is-cancelled' : ''}" style="${isCancelled ? 'opacity: 0.6; background: rgba(0,0,0,0.02);' : ''}">
                         ${!isStudent ? `
-                          <td style="padding: 12px 16px; font-weight: 700; color: var(--color-text-main);">
-                            <div>${p.studentName}</div>
-                            <div style="font-size: 0.72rem; color: var(--color-text-muted);">${p.groupName || 'Группа'}</div>
+                          <td class="purchase-student" style="padding: 12px 16px; font-weight: 700; color: var(--color-text-main);">
+                            <div>${esc(p.studentName)}</div>
+                            <div style="font-size: 0.72rem; color: var(--color-text-muted);">${esc(groupName)}</div>
                           </td>
                         ` : ''}
-                        <td style="padding: 12px 16px;">
+                        <td class="purchase-item" style="padding: 12px 16px;">
                           <div style="display: flex; align-items: center; gap: 8px; font-weight: 700;">
                             <span style="font-size: 1.3rem;">${p.itemIcon || '🛍️'}</span>
-                            <span>${p.itemName}</span>
+                            <span>${esc(p.itemName)}</span>
                           </div>
                         </td>
-                        <td style="padding: 12px 16px; font-size: var(--font-size-xs); color: var(--color-text-muted);">
-                          ${typeLabel}
+                        <td data-label="Категория" style="padding: 12px 16px; font-size: var(--font-size-xs); color: var(--color-text-muted);">
+                          ${typeLabel(p.type)}
                         </td>
-                        <td style="padding: 12px 16px; font-weight: 800; color: ${isCancelled ? 'var(--color-text-muted)' : '#d97706'};">
-                          ⭐ ${p.price}
+                        <td data-label="Стоимость" style="padding: 12px 16px; font-weight: 800; color: ${isCancelled ? 'var(--color-text-muted)' : '#d97706'};">
+                          <span>⭐ ${p.price}${p.discount ? ` <span class="purchase-discount">−${p.discount}%</span>` : ""}</span>
                         </td>
-                        <td style="padding: 12px 16px; font-size: var(--font-size-xs); color: var(--color-text-secondary);">
+                        <td data-label="Дата" style="padding: 12px 16px; font-size: var(--font-size-xs); color: var(--color-text-secondary);">
                           ${new Date(p.date).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
                         </td>
-                        <td style="padding: 12px 16px;">
+                        <td data-label="Статус" style="padding: 12px 16px;">
                           ${isCancelled ? `
                             <span class="badge badge-cancelled" style="font-size: 0.75rem;">
-                              ✕ Отменено (${p.cancelledBy || 'Учитель'})
+                              ✕ Отменено (${esc(p.cancelledBy || 'Учитель')})
+                            </span>
+                          ` : p.issuedAt ? `
+                            <span class="badge badge-completed purchase-issued-badge" style="font-size: 0.75rem;">
+                              🎁 Выдано ${new Date(p.issuedAt).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' })}${!isStudent && p.issuedBy ? ` (${esc(p.issuedBy)})` : ''}
+                            </span>
+                          ` : p.type === 'staff' && !isStudent && !p.orderedAt ? `
+                            <span class="badge purchase-new-badge" style="font-size: 0.75rem;">
+                              🛍 Нужно заказать
+                            </span>
+                          ` : p.type === 'staff' ? `
+                            <span class="badge purchase-wait-badge" style="font-size: 0.75rem;">
+                              ⏳ Ждёт выдачи${!isStudent && p.orderedAt ? ` · заказано ${new Date(p.orderedAt).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' })}` : ''}
                             </span>
                           ` : `
                             <span class="badge badge-completed" style="font-size: 0.75rem;">
@@ -532,14 +735,22 @@ export const ShopView = {
                           `}
                         </td>
                         ${(!isStudent) ? `
-                          <td style="padding: 12px 16px; text-align: right;">
-                            ${!isCancelled ? `
-                              <button type="button" class="btn btn-xs btn-outline btn-cancel-purchase" data-id="${p.id}" data-name="${p.itemName}" data-student="${p.studentName}" data-price="${p.price}" style="color: var(--color-danger); border-color: var(--color-danger); font-weight: 700;">
+                          <td class="purchase-actions" style="padding: 12px 16px; text-align: right;">
+                            ${p.type === 'staff' && !isCancelled ? (p.issuedAt ? `
+                              <button type="button" class="btn btn-xs btn-ghost btn-issue-purchase" data-id="${p.id}" data-issued="0" style="font-weight: 700;">↩ Не выдано</button>
+                            ` : p.orderedAt ? `
+                              <button type="button" class="btn btn-xs btn-issue-purchase is-give" data-id="${p.id}" data-issued="1" style="font-weight: 700;">🎁 Выдать</button>
+                              <button type="button" class="btn btn-xs btn-ghost btn-order-purchase" data-id="${p.id}" data-ordered="0" style="font-weight: 700;">↩ Не заказано</button>
+                            ` : `
+                              <button type="button" class="btn btn-xs btn-order-purchase is-order" data-id="${p.id}" data-ordered="1" style="font-weight: 700;">🛒 Заказали</button>
+                            `) : ''}
+                            ${!isCancelled && !p.issuedAt ? `
+                              <button type="button" class="btn btn-xs btn-outline btn-cancel-purchase" data-id="${p.id}" data-name="${esc(p.itemName)}" data-student="${esc(p.studentName)}" data-price="${p.price}" style="color: var(--color-danger); border-color: var(--color-danger); font-weight: 700;">
                                 ❌ Отменить покупку
                               </button>
-                            ` : `
+                            ` : isCancelled ? `
                               <span style="font-size: 0.75rem; color: var(--color-text-muted);">Баллы возвращены</span>
-                            `}
+                            ` : ''}
                           </td>
                         ` : ''}
                       </tr>
@@ -564,6 +775,70 @@ export const ShopView = {
         this.activeTab = btn.dataset.tab;
         this.render(container);
       });
+    });
+
+    // Purchases tab filters (staff)
+    container.querySelectorAll('.purchase-cat').forEach(btn => btn.addEventListener('click', () => {
+      this.purchaseCategory = btn.dataset.cat;
+      this.render(container);
+    }));
+    // Merch orders: "Заказали" / "Выдали" and the "Выдать" button
+    container.querySelectorAll('.purchase-issue-tab').forEach(btn => btn.addEventListener('click', () => {
+      this.purchaseIssue = btn.dataset.issue;
+      this.render(container);
+    }));
+    container.querySelectorAll('.btn-order-purchase').forEach(btn => btn.addEventListener('click', () => {
+      const by = isTeacher ? (auth.getCurrentUser()?.name || 'Преподаватель') : 'Администратор';
+      const res = store.setPurchaseOrdered(btn.dataset.id, btn.dataset.ordered === '1', by);
+      if (res.success) toast.success(res.message); else toast.error(res.message);
+      this.render(container);
+    }));
+    container.querySelectorAll('.btn-issue-purchase').forEach(btn => btn.addEventListener('click', () => {
+      const by = isTeacher ? (auth.getCurrentUser()?.name || 'Преподаватель') : 'Администратор';
+      const res = store.setPurchaseIssued(btn.dataset.id, btn.dataset.issued === '1', by);
+      if (res.success) toast.success(res.message); else toast.error(res.message);
+      this.render(container);
+    }));
+
+    // Order calculator (admin)
+    container.querySelector('#calc-period')?.addEventListener('change', (e) => {
+      this.calcPeriod = e.target.value;
+      this.render(container);
+    });
+    container.querySelector('#calc-mark-ordered')?.addEventListener('click', () => {
+      const rows = this.orderSummary('toorder');
+      const ids = rows.flatMap(r => r.ids);
+      if (!ids.length || !confirm(`Отметить заказанными ${ids.length} ${ids.length === 1 ? 'покупку' : 'покупок'}? Они перейдут во вкладку «Заказали».`)) return;
+      const by = isTeacher ? (auth.getCurrentUser()?.name || 'Преподаватель') : 'Администратор';
+      const res = store.setPurchaseOrdered(ids, true, by);
+      if (res.success) toast.success(res.message); else toast.error(res.message);
+      this.render(container);
+    });
+    container.querySelector('#calc-copy')?.addEventListener('click', async () => {
+      const rows = this.orderSummary(this.calcPeriod || 'toorder');
+      const money = (n) => `${Math.round(n).toLocaleString('ru-RU')} ₸`;
+      let total = 0;
+      const lines = rows.map(r => {
+        total += r.full;
+        const unit = r.units.size === 1 ? ` × ${money([...r.units][0])}` : '';
+        return `${r.name} — ${r.qty} шт${unit} = ${money(r.full)}${r.item?.buyUrl ? ` (${r.item.buyUrl})` : ''}`;
+      });
+      const text = `Закупка мерча\n${lines.join('\n')}\nИтого: ${money(total)}`;
+      try {
+        await navigator.clipboard.writeText(text);
+        toast.success('Список закупки скопирован');
+      } catch {
+        prompt('Скопируйте список:', text);
+      }
+    });
+
+    container.querySelector('#purchase-group')?.addEventListener('change', (e) => {
+      this.purchaseGroup = e.target.value;
+      this.render(container);
+    });
+    container.querySelector('#purchase-search')?.addEventListener('change', (e) => {
+      this.purchaseSearch = e.target.value;
+      this.render(container);
     });
 
     // Streak shop
@@ -739,11 +1014,23 @@ export const ShopView = {
       });
     });
 
+    // 7b. Admin: "Отсутствует" on / off right on the card
+    container.querySelectorAll('.btn-toggle-oos').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const item = store.getShopItemById(btn.dataset.id);
+        if (!item) return;
+        const oos = !item.outOfStock;
+        store.updateShopItem(item.id, { outOfStock: oos });
+        toast.success(oos ? `«${item.name}» помечен «Отсутствует»` : `«${item.name}» снова в продаже`);
+        this.render(container);
+      });
+    });
+
     // 8. Admin Delete Staff Item
     container.querySelectorAll('.btn-delete-staff').forEach(btn => {
       btn.addEventListener('click', () => {
         const id = btn.dataset.id;
-        if (confirm('Вы уверены, что хотите удалить этот товар из магазина Staff?')) {
+        if (confirm('Вы уверены, что хотите удалить этот товар из магазина Stuff?')) {
           store.deleteShopItem(id);
           toast.success('Товар удален из каталога');
           this.render(container);
@@ -798,8 +1085,27 @@ export const ShopView = {
         </div>
 
         <div class="form-group">
+          <label class="form-label">Скидка</label>
+          <div class="discount-chips">
+            ${[0, 10, 20, 30, 40, 50, 90].map(d => `<button type="button" class="btn btn-xs discount-chip ${staffItemDiscount(existingItem) === d ? 'is-on' : ''}" data-d="${d}">${d ? '−' + d + '%' : 'Без скидки'}</button>`).join('')}
+            <label class="discount-own">своя: <input type="number" name="discount" class="form-control" value="${staffItemDiscount(existingItem)}" min="0" max="99" step="1" inputmode="numeric" /> %</label>
+          </div>
+          <div class="discount-result" id="staff-discount-result"></div>
+        </div>
+
+        <label class="staff-oos-toggle">
+          <input type="checkbox" name="outOfStock" ${existingItem?.outOfStock ? 'checked' : ''} />
+          <span>🚫 <b>Отсутствует</b> — дети видят товар, но купить не могут</span>
+        </label>
+
+        <div class="form-group">
           <label class="form-label">Описание товара</label>
           <textarea name="description" class="form-control" rows="3" placeholder="Укажите размер, цвет, детали или свойства товара">${existingItem?.description || ''}</textarea>
+        </div>
+
+        <div class="form-group staff-buy-url-group">
+          <label class="form-label">🔒 Ссылка, где купить <span class="staff-only-hint">видят только учителя и админ</span></label>
+          <input type="url" name="buyUrl" class="form-control" value="${existingItem?.buyUrl || ''}" placeholder="https://… (магазин, где этот товар дешевле)" inputmode="url" autocomplete="off" />
         </div>
 
         <div class="form-group">
@@ -858,7 +1164,7 @@ export const ShopView = {
     `;
 
     modal.open({
-      title: isEdit ? '✏️ Редактировать товар Staff' : '➕ Добавить товар Staff в магазин',
+      title: isEdit ? '✏️ Редактировать товар Stuff' : '➕ Добавить товар Stuff в магазин',
       bodyHtml,
       footerHtml,
       onOpen: () => {
@@ -1003,8 +1309,29 @@ export const ShopView = {
 
         // Form Submit
         const formEl = document.getElementById('form-staff-item');
+
+        // Discount: chips or own percent, the final price is shown right away
+        const priceInput = formEl?.querySelector('[name="price"]');
+        const discountInput = formEl?.querySelector('[name="discount"]');
+        const resultEl = document.getElementById('staff-discount-result');
+        const showDiscount = () => {
+          const it = { price: priceInput?.value, discount: discountInput?.value };
+          const d = staffItemDiscount(it);
+          const base = Math.max(0, Math.round(Number(it.price) || 0));
+          formEl.querySelectorAll('.discount-chip').forEach(c => c.classList.toggle('is-on', Number(c.dataset.d) === d));
+          if (resultEl) resultEl.innerHTML = d
+            ? `Цена для учеников: <s>${base} ⭐</s> → <b>${staffItemPrice(it)} ⭐</b> <span class="discount-badge">−${d}%</span>`
+            : `Цена для учеников: <b>${base} ⭐</b>`;
+        };
+        formEl?.querySelectorAll('.discount-chip').forEach(c => c.addEventListener('click', () => { discountInput.value = c.dataset.d; showDiscount(); }));
+        priceInput?.addEventListener('input', showDiscount);
+        discountInput?.addEventListener('input', showDiscount);
+        showDiscount();
+
+        let saved = false;
         formEl?.addEventListener('submit', (e) => {
           e.preventDefault();
+          if (saved) return;
           const formData = new FormData(formEl);
 
           const finalPhoto = photoUrl || 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=400&auto=format&fit=crop&q=80';
@@ -1013,31 +1340,26 @@ export const ShopView = {
             name: (formData.get('name') || '').trim(),
             price: Math.max(1, Number(formData.get('price')) || 100),
             description: (formData.get('description') || '').trim(),
-            photoUrl: finalPhoto
+            photoUrl: finalPhoto,
+            // only an http(s) address: the link is opened by staff, never "javascript:" or similar
+            buyUrl: /^https?:\/\/\S+$/i.test((formData.get('buyUrl') || '').trim()) ? (formData.get('buyUrl') || '').trim() : '',
+            discount: staffItemDiscount({ discount: formData.get('discount') }),
+            outOfStock: formData.get('outOfStock') === 'on'
           };
+          saved = true;
 
           if (isEdit) {
             store.updateShopItem(existingItem.id, itemData);
-            toast.success('Товар Staff успешно обновлен! ✨');
+            toast.success('Товар Stuff успешно обновлен! ✨');
           } else {
             store.addShopItem(itemData);
-            toast.success('Новый товар добавлен в магазин Staff! 🎒');
+            toast.success('Новый товар добавлен в магазин Stuff! 🎒');
           }
 
           modal.close();
           this.render(container);
         });
 
-        // Backup submit trigger for footer button across all browsers
-        submitBtn?.addEventListener('click', () => {
-          if (formEl) {
-            if (typeof formEl.requestSubmit === 'function') {
-              formEl.requestSubmit();
-            } else {
-              formEl.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
-            }
-          }
-        });
       }
     });
   }

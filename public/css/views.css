@@ -5144,3 +5144,191 @@ img.picture-swatch { background: none; }
   .word-type-form { flex-direction: column; }
   .word-type-form .btn { padding: 12px; }
 }
+
+/* ==========================================================================
+   Rating on phones: place · student · total, the "+added · −deducted" line goes under the name
+   ========================================================================== */
+.lb-mobile-breakdown { display: none; font-size: 0.72rem; font-weight: 700; margin-top: 2px; }
+@media (max-width: 600px) {
+  .leaderboard-table { min-width: 0 !important; }
+  .leaderboard-table-wrap { overflow-x: visible; }
+  .leaderboard-table .lb-col-detail { display: none; }
+  .lb-mobile-breakdown { display: block; }
+  .leaderboard-table th, .leaderboard-table td { padding: 8px 6px; }
+  .leaderboard-table th:first-child, .leaderboard-table td:first-child { width: 40px !important; padding-left: 8px; }
+  .leaderboard-table td:last-child { white-space: nowrap; padding-right: 10px; }
+  .leaderboard-table .font-semibold { overflow-wrap: anywhere; }
+  /* avatar to the left of the name, not above it */
+  .leaderboard-table tbody td:nth-child(2) > div { flex-wrap: nowrap !important; gap: 8px !important; }
+  .leaderboard-table tbody td:nth-child(2) > div > div { min-width: 0; }
+  /* fixed columns: place 40px, total 70px, the student gets the rest; a long title wraps instead of pushing the total off */
+  .leaderboard-table { table-layout: fixed; }
+  .leaderboard-table th:last-child, .leaderboard-table td:last-child { width: 70px; text-align: right; }
+  .leaderboard-table th:last-child { white-space: normal; font-size: 0.68rem; line-height: 1.2; }
+  .leaderboard-table td:last-child .font-bold { font-size: 0.85rem !important; }
+  .leaderboard-table .student-title-badge { white-space: normal; display: inline-block; max-width: 100%; }
+  .leaderboard-table thead th { font-size: 0.68rem; }
+  .leaderboard-table thead th:first-child { text-align: center !important; padding-left: 2px; padding-right: 2px; }
+  .leaderboard-table tbody .badge { white-space: normal; border-radius: 8px; text-align: left; line-height: 1.25; }
+}
+
+/* ==========================================================================
+   Shop: purchases filters (staff), purchases as cards on phones, "where to buy" link
+   ========================================================================== */
+.purchase-filters { display: flex; flex-direction: column; gap: 10px; margin-bottom: var(--space-4); }
+.purchase-cats { display: flex; flex-wrap: wrap; gap: 6px; }
+.purchase-cats .btn { font-weight: 700; }
+.purchase-cat-count { display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 2px; border-radius: 999px; background: rgba(99, 102, 241, 0.12); font-size: 0.72rem; line-height: 18px; }
+.purchase-cats .btn-primary .purchase-cat-count { background: rgba(255, 255, 255, 0.25); }
+.purchase-filter-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.purchase-filter-row select { flex: 1 1 240px; max-width: 420px; }
+.purchase-filter-row input { flex: 1 1 200px; max-width: 320px; }
+.purchase-live-note { font-size: 0.8rem; font-weight: 600; color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; border-radius: var(--radius-md); padding: 8px 12px; }
+.purchases-scroll { overflow-x: auto; }
+.staff-buy-link { display: inline-flex; align-items: center; gap: 4px; margin-top: 8px; font-size: 0.8rem; font-weight: 700; color: var(--color-primary); text-decoration: none; padding: 4px 10px; border-radius: 999px; background: rgba(99, 102, 241, 0.08); border: 1px dashed rgba(99, 102, 241, 0.4); }
+.staff-buy-link:hover { background: rgba(99, 102, 241, 0.15); }
+.staff-only-hint { font-size: 0.72rem; font-weight: 600; color: var(--color-text-muted); margin-left: 4px; }
+
+@media (max-width: 640px) {
+  .purchase-filter-row select, .purchase-filter-row input { max-width: none; flex-basis: 100%; }
+  .purchases-table thead { display: none; }
+  .purchases-table, .purchases-table tbody, .purchases-table tr, .purchases-table td { display: block; width: 100%; }
+  .purchases-table tr { padding: 10px 12px; border-bottom: 1px solid var(--color-border); }
+  .purchases-table td { padding: 2px 0 !important; text-align: left !important; border: none !important; }
+  .purchases-table td[data-label] { display: flex; justify-content: space-between; gap: 10px; font-size: 0.8rem; }
+  .purchases-table td[data-label]::before { content: attr(data-label); color: var(--color-text-muted); font-weight: 600; }
+  .purchases-table .purchase-actions { margin-top: 6px; }
+  .purchases-table .purchase-actions .btn { width: 100%; }
+}
+
+/* Irregular verbs on phones: all four columns fit the screen (no sideways scrolling for children) */
+@media (max-width: 480px) {
+  .iv-verbs-table { table-layout: fixed; font-size: 0.76rem; min-width: 0 !important; }
+  .iv-verbs-table th { font-size: 0.7rem; letter-spacing: 0; padding: 6px 4px; line-height: 1.2; }
+  .iv-verbs-table td { padding: 6px 4px; overflow-wrap: anywhere; }
+  .iv-th-infinitive, .iv-th-past-simple, .iv-th-past-participle { width: 23%; }
+  .iv-th-translation { width: 31%; }
+}
+
+/* "Баллы и оценки" on phones: each operation is a small card instead of a 7-column table */
+@media (max-width: 640px) {
+  .score-table { min-width: 0 !important; }
+  .score-table thead { display: none; }
+  .score-table, .score-table tbody { display: block; width: 100%; }
+  .score-table tr {
+    display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center;
+    padding: 10px 12px; border-bottom: 1px solid var(--color-border);
+  }
+  .score-table td { display: block; padding: 0 !important; border: none !important; }
+  .score-table td[colspan] { grid-column: 1 / -1; }
+  .score-table .score-cell-student { grid-column: 1; grid-row: 1; }
+  .score-table .score-cell-points { grid-column: 2; grid-row: 1; text-align: right; }
+  .score-table .score-cell-category { grid-column: 1; grid-row: 2; }
+  .score-table .score-cell-date { grid-column: 2; grid-row: 2; text-align: right; }
+  .score-table .score-cell-comment { grid-column: 1 / -1; }
+  .score-table .score-cell-comment div { max-width: none !important; }
+  .score-table .score-cell-teacher { grid-column: 1; font-size: 0.72rem; color: var(--color-text-muted); }
+  .score-table .score-cell-teacher::before { content: '👩‍🏫 '; }
+  .score-table .score-cell-action { grid-column: 2; }
+}
+
+/* "Баллы по дням" chart in the student card (components/pointsChart.js) */
+.points-chart { background: var(--color-bg-app); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 10px 12px; }
+.pc-tabs { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+.pc-tab { font: inherit; font-size: 0.75rem; font-weight: 700; padding: 4px 12px; border-radius: 999px; border: none; cursor: pointer; background: #eef2ff; color: #4338ca; }
+.pc-tab.is-on { background: #4338ca; color: #fff; }
+.pc-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 6px; }
+.pc-stats div { background: var(--color-bg-card); border-radius: 10px; padding: 6px 4px; text-align: center; font-size: 0.7rem; color: var(--color-text-muted); }
+.pc-stats b { display: block; font-size: 0.9rem; color: var(--color-text-main); white-space: nowrap; }
+.pc-stats b.pc-plus-text { color: #16a34a; }
+.pc-stats b.pc-minus-text { color: #dc2626; }
+.points-chart svg { display: block; }
+.points-chart .pc-grid { stroke: var(--color-border); stroke-width: 1; }
+.points-chart .pc-zero { stroke: #94a3b8; stroke-width: 1; }
+.points-chart .pc-axis { font-size: 12px; fill: var(--color-text-muted); }
+.points-chart .pc-plus { fill: #22c55e; }
+.points-chart .pc-minus { fill: #ef4444; }
+.pc-hint { font-size: 0.7rem; color: var(--color-text-muted); margin-top: 2px; }
+.pc-empty { font-size: 0.85rem; color: var(--color-text-muted); padding: 24px 0; text-align: center; }
+
+/* Student card (studentsView.openProfileModal) on phones: nothing wider than the window */
+.student-profile, .student-profile * { min-width: 0; }
+.student-profile .badge { white-space: normal; max-width: 100%; }
+.student-profile { overflow-wrap: anywhere; }
+@media (max-width: 520px) {
+  .student-profile [style*="grid-template-columns:1fr 1fr"] { grid-template-columns: 1fr !important; }
+  .student-profile > div:first-child > div:last-child { align-items: flex-start !important; text-align: left !important; }
+}
+
+/* ---------- Shop: discount, "Отсутствует", admin order calculator ---------- */
+.staff-sale-badge { position: absolute; top: 10px; left: 10px; background: #dc2626; color: #fff; font-weight: 900; font-size: 0.85rem; padding: 4px 10px; border-radius: 999px; box-shadow: 0 2px 6px rgba(220, 38, 38, 0.35); }
+.staff-oos-badge { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(15, 23, 42, 0.82); color: #fff; font-weight: 800; text-align: center; padding: 8px; font-size: 0.9rem; letter-spacing: 0.02em; }
+.staff-item-card.is-oos .staff-item-photo { filter: grayscale(1); opacity: 0.6; }
+.staff-old-price { color: #cbd5e1; font-weight: 600; margin-right: 2px; }
+.staff-old-price-btn { opacity: 0.7; font-weight: 600; margin-right: 2px; }
+.purchase-discount { font-size: 0.72rem; font-weight: 800; color: #dc2626; }
+
+.discount-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.discount-chip { background: #eef2ff; color: #4338ca; border: 1px solid transparent; font-weight: 700; }
+.discount-chip.is-on { background: #4338ca; color: #fff; }
+.discount-own { display: inline-flex; align-items: center; gap: 4px; font-size: 0.85rem; color: var(--color-text-muted); font-weight: 600; }
+.discount-own input { width: 70px; padding: 4px 8px; }
+.discount-result { margin-top: 8px; font-size: 0.9rem; color: var(--color-text-main); }
+.discount-result s { color: var(--color-text-muted); }
+.discount-badge { display: inline-block; background: #dc2626; color: #fff; font-weight: 800; font-size: 0.75rem; padding: 1px 8px; border-radius: 999px; margin-left: 4px; }
+.staff-oos-toggle { display: flex; align-items: center; gap: 8px; margin: 0 0 var(--space-4); padding: 10px 12px; border-radius: var(--radius-md); background: #f8fafc; border: 1px solid var(--color-border); font-size: 0.88rem; cursor: pointer; }
+.staff-oos-toggle input { width: 18px; height: 18px; flex-shrink: 0; }
+
+.order-calc { border: 1.5px solid #c7d2fe; background: #f5f7ff; border-radius: var(--radius-xl); padding: 14px; margin-bottom: var(--space-4); }
+.order-calc-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.order-calc-head select { width: auto; min-width: 170px; }
+.order-calc-title { font-weight: 800; font-size: 1.05rem; color: var(--color-text-main); }
+.order-calc-sub { font-size: 0.78rem; color: var(--color-text-muted); }
+.order-calc-list { display: flex; flex-direction: column; gap: 6px; }
+.order-calc-row { display: grid; grid-template-columns: 1fr 60px 170px 100px; gap: 10px; align-items: center; background: var(--color-bg-card); border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 8px 10px; }
+.order-calc-name { min-width: 0; }
+.order-calc-name .staff-buy-link { margin-top: 0; padding: 1px 6px; }
+.order-calc-who { font-size: 0.72rem; color: var(--color-text-muted); overflow-wrap: anywhere; }
+.order-calc-qty { font-weight: 800; text-align: center; }
+.order-calc-cost { font-size: 0.8rem; color: var(--color-text-muted); }
+.order-calc-sum { font-weight: 800; text-align: right; white-space: nowrap; }
+.order-calc-total { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px 14px; margin: 10px 2px; font-size: 0.92rem; }
+.order-calc-money b { font-size: 1.1rem; color: #047857; }
+.order-calc-empty { font-size: 0.88rem; color: var(--color-text-muted); padding: 6px 2px; }
+
+@media (max-width: 560px) {
+  .order-calc { padding: 12px 10px; }
+  .order-calc-head select { width: 100%; }
+  .order-calc-row { grid-template-columns: 1fr auto; grid-template-areas: "name name" "qty sum" "cost cost"; row-gap: 6px; }
+  .order-calc-name { grid-area: name; }
+  .order-calc-qty { grid-area: qty; text-align: left; }
+  .order-calc-sum { grid-area: sum; }
+  .order-calc-cost { grid-area: cost; }
+}
+.order-calc-note { font-size: 0.8rem; color: var(--color-text-muted); margin: -4px 2px 10px; }
+
+/* ---------- Merch orders: "Заказали" / "Выдали" ---------- */
+.purchase-issue-tabs { display: inline-flex; gap: 4px; padding: 4px; background: #eef2ff; border-radius: 999px; align-self: flex-start; }
+.purchase-issue-tab { border: none; background: transparent; color: #4338ca; font-weight: 800; font-size: 0.88rem; padding: 7px 16px; border-radius: 999px; cursor: pointer; }
+.purchase-issue-tab.is-on { background: #4338ca; color: #fff; box-shadow: 0 2px 6px rgba(67, 56, 202, 0.3); }
+.purchase-issue-tab .purchase-cat-count { opacity: 0.8; }
+.purchase-wait-badge { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+.purchase-actions { white-space: nowrap; }
+.purchase-actions .btn + .btn { margin-left: 6px; }
+@media (max-width: 640px) {
+  .purchase-issue-tabs { display: flex; }
+  .purchase-issue-tab { flex: 1; }
+  .purchase-actions { white-space: normal; display: flex !important; gap: 6px; flex-wrap: wrap; }
+  .purchase-actions .btn + .btn { margin-left: 0; }
+  .purchase-actions .btn { flex: 1; }
+}
+.btn-issue-purchase.is-give { background: #16a34a; color: #fff; border: 1px solid #16a34a; }
+.btn-issue-purchase.is-give:hover { background: #15803d; }
+.purchase-new-badge { background: #e0e7ff; color: #3730a3; border: 1px solid #c7d2fe; }
+.btn-order-purchase.is-order { background: #4f46e5; color: #fff; border: 1px solid #4f46e5; }
+.btn-order-purchase.is-order:hover { background: #4338ca; }
+.order-calc-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 640px) {
+  .purchase-issue-tab { padding: 7px 8px; font-size: 0.82rem; }
+  .order-calc-actions .btn { flex: 1; }
+}

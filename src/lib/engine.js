@@ -6,7 +6,7 @@ import { getStorage } from './storage/index.js';
 import { HttpError } from './http.js';
 import { playGame, migrateLedger, addFreeze, easyGameCheck, roundTooSoon, schoolDay, EASY_GAMES, GAME_RULES } from '../../public/js/shared/gameStreak.js';
 import { hashPassword, derivePin } from './security.js';
-import { cosmeticPrice, isCosmeticPurchase, ownedByPurchases, keepOwnedLooks, LOOK_FIELDS } from '../../public/js/shared/shopRules.js';
+import { cosmeticPrice, isCosmeticPurchase, ownedByPurchases, keepOwnedLooks, LOOK_FIELDS, staffItemPrice } from '../../public/js/shared/shopRules.js';
 import {
   META_PATH, CREDS_PATH, SETTINGS, LIST_COLLS,
   shardPath, shardKeyFor, collOfShard, isKnownColl, isValidShardKey, emptyShard, parseShardDoc,
@@ -302,7 +302,8 @@ function shardDelta(user, key, shard, known) {
 /** Collections a role receives unmodified: their shards can be passed through without parsing */
 function passThrough(user, coll) {
   if (user.role === 'admin' || user.role === 'teacher') return true;
-  return ['groups', 'schedule', 'purchases', 'shopItems', 'pointRecords', 'textbookLessons', 'textbookVocabularyPool'].includes(coll);
+  // not shopItems: students must not get the "where to buy" links (sanitizeRow), and it is one small shard
+  return ['groups', 'schedule', 'purchases', 'pointRecords', 'textbookLessons', 'textbookVocabularyPool'].includes(coll);
 }
 
 /** Collections a role never receives */
@@ -695,9 +696,14 @@ export async function push(user, rawOps) {
           if (v.type === 'staff') {
             const item = findRowInShard(shards['shopItems~0'], v.itemId);
             if (!item) { reject(res, 'Товар не найден'); continue; }
-            if (price !== Math.max(0, Number(item.price) || 0)) { reject(res, 'Цена товара изменилась, обновите страницу'); continue; }
+            if (item.outOfStock) { reject(res, 'Этого товара сейчас нет в наличии'); continue; }
+            // the price after the admin's discount (public/js/shared/shopRules.js)
+            if (price !== staffItemPrice(item)) { reject(res, 'Цена товара изменилась, обновите страницу'); continue; }
           }
           const rec = { ...v, price, status: 'completed', studentName: selfStudent.fullName, date: now.toISOString() };
+          // School goods: the full price (1 ⭐ = 1 ₸, what the school pays) comes from the catalog, not from the page
+          if (v.type === 'staff') rec.fullPrice = Math.max(0, Math.round(Number(findRowInShard(shards['shopItems~0'], v.itemId)?.price) || 0));
+          else delete rec.fullPrice;
           delete rec.itemPrice; delete rec.cancelledAt; delete rec.cancelledBy;
           const l = getLedger(user.uid);
           if (Math.max(0, l.gross - l.spent) < price) { reject(res, 'Недостаточно баллов'); continue; }
