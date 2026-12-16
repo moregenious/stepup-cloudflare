@@ -33,7 +33,7 @@ export function collectionWritable(user, coll, id) {
   if (!user) return false;
   if (user.role === 'admin') return true;
   if (user.role === 'teacher') {
-    if (coll === 'settings' && id === 'admin') return false;
+    if (coll === 'settings' && (id === 'admin' || id === 'festive')) return false;
     return true;
   }
   if (user.role === 'student') {

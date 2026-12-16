@@ -6,10 +6,11 @@
 import { MONTH_NAMES } from './data/seedData.js';
 import { SyncEngine } from './sync.js';
 import { trackGameEnd } from './analytics.js';
-import { GAME_RULES, viewLedger, playGame, migrateLedger, easyGameCheck } from './shared/gameStreak.js';
+import { GAME_RULES, viewLedger, playGame, migrateLedger, easyGameCheck, schoolDay, weekKeyOfDay } from './shared/gameStreak.js';
 
 // Shop titles and secret titles live in the shared shop rules (the server checks purchases with them)
-import { SECRET_TITLE_NAMES, DEFAULT_TITLES, staffItemDiscount, staffItemPrice } from './shared/shopRules.js';
+import { FESTIVE_STYLES, festiveStyleOf } from './shared/festiveStyles.js';
+import { SECRET_TITLE_NAMES, DEFAULT_TITLES, NEW_YEAR_TITLES, titlesForSale, staffItemDiscount, staffItemPrice } from './shared/shopRules.js';
 export { SECRET_TITLE_NAMES, DEFAULT_TITLES };
 import { apiRequest, getServerConfig, onUnauthorized } from './api.js';
 import { logger } from './utils/logger.js';
@@ -650,6 +651,7 @@ class Store {
 
   notify() {
     this._lessonMonthsCache = null; // the schedule may have changed
+    this._ratingCache = null; // point records may have changed
     for (const listener of this.listeners) {
       try {
         listener(this.state);
@@ -3954,6 +3956,17 @@ class Store {
     return { success: true, message: 'Учебный год сохранён' };
   }
 
+  /** New Year look for everyone: { on, style } (settings key festive). Only the admin changes it; the server checks too. */
+  setFestive({ on, style }) {
+    if (readSession()?.role !== 'admin') return { success: false, message: 'Оформление меняет администратор' };
+    const known = FESTIVE_STYLES.find(s => s.id === style) || FESTIVE_STYLES[0];
+    this.state.festive = { on: Boolean(on), style: known.id, at: new Date().toISOString() };
+    this.logActivity({ type: 'system', title: 'Новогоднее оформление', details: on ? `Включено: «${known.name}»` : 'Выключено' });
+    this.saveState(true);
+    this.notify();
+    return { success: true, message: on ? `Новогоднее оформление включено: «${known.name}»` : 'Новогоднее оформление выключено' };
+  }
+
   /** A day of the winter break of the school year */
   isSchoolBreak(dateStr) {
     const y = this.getSchoolYear();
@@ -3980,134 +3993,79 @@ class Store {
     return true;
   }
 
-  getGroupMonthlyLeaderboard(groupId, year, monthIndex) {
-    if (!groupId) {
-      return [];
-    }
-
-    let targetYear = Number(year);
-    let targetMonth = Number(monthIndex);
-
-    if (isNaN(targetYear) || isNaN(targetMonth)) {
-      const now = new Date();
-      targetYear = now.getFullYear();
-      targetMonth = now.getMonth();
-    }
-
-    const group = this.getGroupById(groupId);
-    let students = this.getStudentsByGroupId(groupId);
-    if (!students || students.length === 0) {
-      students = this.getStudents({ allTeachers: true }).filter(s => s.groupId === groupId);
-    }
-    if (!students || students.length === 0) {
-      return [];
-    }
-
-    const allRecords = this.getPointRecords();
-
-    const leaderboard = students.map(student => {
-      const monthlyRecords = allRecords.filter(r => {
-        if (r.studentId !== student.id) return false;
-        if (!this.countsForRating(r)) return false;
-        if (!r.date) return false;
-        const d = new Date(r.date);
-        if (isNaN(d.getTime())) return false;
-        return d.getFullYear() === targetYear && d.getMonth() === targetMonth;
-      });
-
-      let addedPoints = 0;
-      let deductedPoints = 0;
-
-      monthlyRecords.forEach(r => {
-        const pts = Number(r.points) || 0;
-        if (pts > 0) {
-          addedPoints += pts;
-        } else if (pts < 0) {
-          deductedPoints += Math.abs(pts);
-        }
-      });
-
-      const netMonthlyPoints = addedPoints - deductedPoints;
-
-      return {
-        studentId: student.id,
-        fullName: student.fullName,
-        grade: student.grade,
-        school: student.school,
-        level: student.level,
-        groupId: student.groupId,
-        groupName: group ? group.name : 'Индивидуально',
-        lifetimePoints: student.totalPoints || 0,
-        addedPoints,
-        deductedPoints,
-        netMonthlyPoints,
-        operationsCount: monthlyRecords.length,
-        records: monthlyRecords
-      };
-    });
-
-    leaderboard.sort((a, b) => {
-      if (b.netMonthlyPoints !== a.netMonthlyPoints) {
-        return b.netMonthlyPoints - a.netMonthlyPoints;
-      }
-      if (b.addedPoints !== a.addedPoints) {
-        return b.addedPoints - a.addedPoints;
-      }
-      return a.fullName.localeCompare(b.fullName, 'ru');
-    });
-
-    return leaderboard.map((item, idx) => ({
-      ...item,
-      rank: idx + 1,
-      isFirstPlace: idx === 0 && item.netMonthlyPoints > 0,
-      isSecondPlace: idx === 1 && item.netMonthlyPoints > 0,
-      isThirdPlace: idx === 2 && item.netMonthlyPoints > 0
-    }));
+  /** A mini-game point record (the server marks them with category «Мини-игры») */
+  isGamePointRecord(r) {
+    return Boolean(r && (r.category === 'Мини-игры' || r.gameKey));
   }
 
   /**
-   * School-Wide Monthly Leaderboard - ranks all active students across all groups
-   * Filtered strictly by target academic month, excluding non-rating records
+   * Rating points of every student in one calendar month: Map studentId → { added, deducted, count, gameCut }.
+   * Mini-games count only up to GAME_RULES.BASE (100) points per student per week, even when the student's
+   * own weekly limit is higher thanks to a streak: the extra points stay on the balance but do not lift the place.
+   * gameCut = game points earned this month that the rating did not count.
    */
-  getSchoolMonthlyLeaderboard(year, monthIndex) {
+  monthlyRatingTotals(year, monthIndex) {
+    const recs = this.state.pointRecords || [];
+    const key = year + '-' + monthIndex + '|' + recs.length + '|' + (recs[0]?.id || '') + '|' + (recs[recs.length - 1]?.id || '');
+    if (this._ratingCache && this._ratingCache.key === key) return this._ratingCache.totals;
+
+    const cap = GAME_RULES.BASE;
+    const monthOf = (d) => d.getFullYear() === year && d.getMonth() === monthIndex;
+    const totals = new Map();
+    const row = (id) => {
+      let t = totals.get(id);
+      if (!t) { t = { added: 0, deducted: 0, count: 0, gameCut: 0 }; totals.set(id, t); }
+      return t;
+    };
+    // Game records in time order, so the first 100 points of a week are the ones that count
+    const games = [];
+    for (const r of recs) {
+      if (!r || !r.studentId || !r.date || !this.countsForRating(r)) continue;
+      const d = new Date(r.date);
+      if (isNaN(d.getTime())) continue;
+      const pts = Number(r.points) || 0;
+      if (this.isGamePointRecord(r) && pts > 0) {
+        // Weeks around the month edge matter too: look one week before and after
+        const t = d.getTime();
+        if (t >= new Date(year, monthIndex, 1).getTime() - 8 * 86400000 && t < new Date(year, monthIndex + 1, 1).getTime() + 8 * 86400000) games.push({ r, d, t, pts });
+        continue;
+      }
+      if (!monthOf(d)) continue;
+      const tot = row(r.studentId);
+      tot.count++;
+      if (pts > 0) tot.added += pts; else if (pts < 0) tot.deducted += -pts;
+    }
+    games.sort((x, y) => x.t - y.t);
+    const used = new Map();
+    for (const g of games) {
+      const wk = g.r.studentId + '|' + weekKeyOfDay(schoolDay(g.d));
+      const already = used.get(wk) || 0;
+      const counted = Math.min(g.pts, Math.max(0, cap - already));
+      used.set(wk, already + g.pts);
+      if (!monthOf(g.d)) continue;
+      const tot = row(g.r.studentId);
+      tot.count++;
+      tot.added += counted;
+      tot.gameCut += g.pts - counted;
+    }
+    this._ratingCache = { key, totals };
+    return totals;
+  }
+
+  /** Ranked rating rows for the given students in one month (shared by group, school and the «Рейтинг» page) */
+  buildMonthlyLeaderboard(students, year, monthIndex) {
     let targetYear = Number(year);
     let targetMonth = Number(monthIndex);
-
     if (isNaN(targetYear) || isNaN(targetMonth)) {
       const now = new Date();
       targetYear = now.getFullYear();
       targetMonth = now.getMonth();
     }
-
-    // School rating: all students of all teachers
-    const students = this.getStudents({ allTeachers: true });
-    const allRecords = this.getPointRecords();
-    const groupsMap = new Map((this.getGroups({ allTeachers: true }) || []).map(g => [g.id, g.name]));
-
-    const leaderboard = students.map(student => {
-      const monthlyRecords = allRecords.filter(r => {
-        if (r.studentId !== student.id) return false;
-        if (!this.countsForRating(r)) return false;
-        if (!r.date) return false;
-        const d = new Date(r.date);
-        if (isNaN(d.getTime())) return false;
-        return d.getFullYear() === targetYear && d.getMonth() === targetMonth;
-      });
-
-      let addedPoints = 0;
-      let deductedPoints = 0;
-
-      monthlyRecords.forEach(r => {
-        const pts = Number(r.points) || 0;
-        if (pts > 0) {
-          addedPoints += pts;
-        } else if (pts < 0) {
-          deductedPoints += Math.abs(pts);
-        }
-      });
-
-      const netMonthlyPoints = addedPoints - deductedPoints;
-
+    const totals = this.monthlyRatingTotals(targetYear, targetMonth);
+    const groupsMap = new Map((this.state.groups || []).map(g => [g.id, g.name]));
+    const empty = { added: 0, deducted: 0, count: 0, gameCut: 0 };
+    const leaderboard = (students || []).map(student => {
+      const t = totals.get(student.id) || empty;
       return {
         studentId: student.id,
         fullName: student.fullName,
@@ -4117,24 +4075,18 @@ class Store {
         groupId: student.groupId,
         groupName: groupsMap.get(student.groupId) || 'Индивидуально',
         lifetimePoints: student.totalPoints || 0,
-        addedPoints,
-        deductedPoints,
-        netMonthlyPoints,
-        operationsCount: monthlyRecords.length,
-        records: monthlyRecords
+        addedPoints: t.added,
+        deductedPoints: t.deducted,
+        netMonthlyPoints: t.added - t.deducted,
+        gamePointsNotCounted: t.gameCut,
+        operationsCount: t.count
       };
     });
-
     leaderboard.sort((a, b) => {
-      if (b.netMonthlyPoints !== a.netMonthlyPoints) {
-        return b.netMonthlyPoints - a.netMonthlyPoints;
-      }
-      if (b.addedPoints !== a.addedPoints) {
-        return b.addedPoints - a.addedPoints;
-      }
-      return a.fullName.localeCompare(b.fullName, 'ru');
+      if (b.netMonthlyPoints !== a.netMonthlyPoints) return b.netMonthlyPoints - a.netMonthlyPoints;
+      if (b.addedPoints !== a.addedPoints) return b.addedPoints - a.addedPoints;
+      return String(a.fullName || '').localeCompare(String(b.fullName || ''), 'ru');
     });
-
     return leaderboard.map((item, idx) => ({
       ...item,
       rank: idx + 1,
@@ -4142,6 +4094,79 @@ class Store {
       isSecondPlace: idx === 1 && item.netMonthlyPoints > 0,
       isThirdPlace: idx === 2 && item.netMonthlyPoints > 0
     }));
+  }
+
+  getGroupMonthlyLeaderboard(groupId, year, monthIndex) {
+    if (!groupId) return [];
+    let students = this.getStudentsByGroupId(groupId);
+    if (!students || students.length === 0) {
+      students = this.getStudents({ allTeachers: true }).filter(s => s.groupId === groupId);
+    }
+    if (!students || students.length === 0) return [];
+    return this.buildMonthlyLeaderboard(students, year, monthIndex);
+  }
+
+  /** School-wide monthly rating: all students of all teachers */
+  getSchoolMonthlyLeaderboard(year, monthIndex) {
+    return this.buildMonthlyLeaderboard(this.getStudents({ allTeachers: true }), year, monthIndex);
+  }
+
+  /** Game key of a mini-game record; old records without gameKey are recognised by their title / comment */
+  gameKeyOfRecord(r) {
+    if (r.gameKey) return String(r.gameKey);
+    const t = String(r.gameTitle || r.comment || '');
+    const known = [
+      ['Тест по словам', 'words'], ['Цвета', 'colors'], ['Животные', 'animals'], ['Числа', 'numbers'],
+      ['Неправильные глаголы', 'irregular'], ['Определение времён', 'tenses'], ['Conditionals', 'conditionals'],
+      ['Найди ошибку', 'mistakes'], ['Синонимы', 'synonyms'], ['Ловец предлогов', 'prepositions'],
+      ['Конструктор', 'builder'], ['Фразовые глаголы', 'phrasal']
+    ];
+    const hit = known.find(([name]) => t.includes(name));
+    return hit ? hit[1] : 'other';
+  }
+
+  /**
+   * Mini-game statistics from the point records (only rounds that gave points are stored).
+   * @param studentIds  Set of students to count, or null for everyone
+   * @param from / to   Date range (to is exclusive), or null
+   * Returns { rounds, points, players, byGame: [{ key, rounds, points, players }], byStudent: Map id → { rounds, points, games: Map key → rounds } }
+   */
+  getGameStats({ studentIds = null, from = null, to = null } = {}) {
+    const fromT = from ? from.getTime() : -Infinity;
+    const toT = to ? to.getTime() : Infinity;
+    const games = new Map();
+    const byStudent = new Map();
+    let rounds = 0;
+    let points = 0;
+    for (const r of this.state.pointRecords || []) {
+      if (!r || !this.isGamePointRecord(r) || !r.studentId) continue;
+      if (studentIds && !studentIds.has(r.studentId)) continue;
+      const t = new Date(r.date).getTime();
+      if (!(t >= fromT && t < toT)) continue;
+      const key = this.gameKeyOfRecord(r);
+      const pts = Math.max(0, Number(r.points) || 0);
+      rounds++;
+      points += pts;
+      let g = games.get(key);
+      if (!g) { g = { key, rounds: 0, points: 0, players: new Set() }; games.set(key, g); }
+      g.rounds++; g.points += pts; g.players.add(r.studentId);
+      let st = byStudent.get(r.studentId);
+      if (!st) { st = { rounds: 0, points: 0, games: new Map() }; byStudent.set(r.studentId, st); }
+      st.rounds++; st.points += pts; st.games.set(key, (st.games.get(key) || 0) + 1);
+    }
+    const byGame = [...games.values()].map(g => ({ key: g.key, rounds: g.rounds, points: g.points, players: g.players.size }))
+      .sort((a, b) => b.rounds - a.rounds || b.players - a.players);
+    return { rounds, points, players: byStudent.size, byGame, byStudent };
+  }
+
+  /** This week's mini-game points against the student's weekly limit: { points, limit, pct, streak, freezes, bucket } */
+  getStudentWeeklyGameProgress(student) {
+    const g = viewLedger(this.effectiveGameLedger(student));
+    const limit = g.weeklyLimit || GAME_RULES.BASE;
+    const points = g.weeklyPoints || 0;
+    const pct = limit > 0 ? Math.min(100, Math.round(points * 100 / limit)) : 0;
+    const bucket = points >= limit ? 'full' : pct >= 50 ? 'high' : points > 0 ? 'low' : 'none';
+    return { points, limit, pct, streak: g.dailyStreak || 0, freezes: g.freezes || 0, bucket };
   }
 
   // --- Analytics ---
@@ -4740,12 +4765,12 @@ class Store {
     return group?.textbook || student?.textbook || '';
   }
 
-  /** Easy game (colours / animals) for an older group: { limited, locked } — locked = already played this week */
+  /** Easy game (colours / animals / numbers): { limited, locked, perWeek, left } — locked = no rounds left this week */
   easyGameStatus(studentId, gameKey) {
     const student = this.getStudentById(studentId);
     if (!student) return { limited: false, locked: false };
     const check = easyGameCheck(student.easyGameWeeks, gameKey, this.studentTextbook(student));
-    return { limited: check.limited, locked: !check.allowed };
+    return { limited: check.limited, locked: !check.allowed, perWeek: check.perWeek, left: check.left };
   }
 
   /** Server ledger, or the local preview of games the server has not confirmed yet */
@@ -5181,12 +5206,21 @@ class Store {
 
   // ---------------- Titles catalog (teachers can add / edit / delete) ----------------
   getTitlesCatalog() {
-    const list = Array.isArray(this.state.titlesCatalog) ? this.state.titlesCatalog : DEFAULT_TITLES;
-    return list.filter(t => t && t.text);
+    return titlesForSale(this.state.titlesCatalog);
+  }
+
+  /** Removed New Year titles: kept in the list as hidden, otherwise the built-in ones would come back */
+  _hiddenTitles() {
+    return (Array.isArray(this.state.titlesCatalog) ? this.state.titlesCatalog : []).filter(t => t?.hidden);
+  }
+
+  /** New Year frames and titles are sold while the admin's New Year look is on */
+  isNewYearSeason() {
+    return Boolean(festiveStyleOf(this.state.festive));
   }
 
   /** Create or update a title. Renaming also renames it for students who already bought it. */
-  saveTitle({ id, text, icon, price }) {
+  saveTitle({ id, text, icon, price, festive }) {
     const clean = { text: String(text || '').trim().slice(0, 60), icon: String(icon || '🏷️').trim().slice(0, 16) || '🏷️', price: Math.max(0, Math.round(Number(price) || 0)) };
     if (!clean.text) return { success: false, message: 'Введите название титула' };
     const list = this.getTitlesCatalog().map(t => ({ ...t }));
@@ -5194,7 +5228,7 @@ class Store {
     const idx = id ? list.findIndex(t => t.id === id) : -1;
     if (idx >= 0) {
       const old = list[idx];
-      list[idx] = { ...old, ...clean };
+      list[idx] = { ...old, ...clean, festive: Boolean(festive) };
       if (old.text !== clean.text || old.icon !== clean.icon) {
         (this.state.students || []).forEach(s => {
           if (Array.isArray(s.unlockedTitles) && s.unlockedTitles.includes(old.text)) {
@@ -5204,16 +5238,18 @@ class Store {
         });
       }
     } else {
-      list.push({ id: 't-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), ...clean });
+      list.push({ id: 't-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), ...clean, festive: Boolean(festive) });
     }
-    this.state.titlesCatalog = list;
+    this.state.titlesCatalog = [...list, ...this._hiddenTitles()];
     this.saveState(true);
     return { success: true };
   }
 
   /** Remove a title from the shop (students who bought it keep it) */
   deleteTitle(id) {
-    this.state.titlesCatalog = this.getTitlesCatalog().filter(t => t.id !== id);
+    const list = this.getTitlesCatalog();
+    const builtIn = NEW_YEAR_TITLES.some(t => t.id === id) ? list.filter(t => t.id === id).map(t => ({ ...t, hidden: true })) : [];
+    this.state.titlesCatalog = [...list.filter(t => t.id !== id), ...this._hiddenTitles(), ...builtIn];
     this.saveState(true);
   }
 

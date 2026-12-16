@@ -12,7 +12,9 @@ import { staffItemDiscount, staffItemPrice } from '../shared/shopRules.js';
 import { auth } from '../auth.js';
 import { modal } from '../components/modal.js';
 import { toast } from '../components/toast.js';
-import { PRESET_EMOJIS, AVAILABLE_FRAMES, SECRET_TITLES, renderStudentAvatarHtml, titlePrice, getUnlockedSecretTitles, openPurchasePreview } from '../components/avatarCustomization.js';
+import { PRESET_EMOJIS, AVAILABLE_FRAMES, SECRET_TITLES, renderStudentAvatarHtml, titlePrice, getUnlockedSecretTitles, openPurchasePreview, splitFestive } from '../components/avatarCustomization.js';
+
+const NY_NOTE = '<small>Только на новогодние праздники. Купленное останется навсегда!</small>';
 
 export const ShopView = {
   activeTab: 'customization', // 'customization' | 'staff' | 'purchases'
@@ -186,8 +188,8 @@ export const ShopView = {
           </div>
         ` : this.subCustomTab === 'frames' ? `
           <!-- Frames Grid -->
-          <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: var(--space-4);">
-            ${AVAILABLE_FRAMES.map(f => {
+          ${(() => {
+            const frameCard = f => {
               const isFree = f.id === 'frame-none';
               const isUnlocked = isFree || unlockedFrames.includes(f.id);
               const isEquipped = student?.avatarFrame === f.id;
@@ -216,8 +218,11 @@ export const ShopView = {
                   </div>
                 </div>
               `;
-            }).join('')}
-          </div>
+            };
+            const { festive, regular } = splitFestive(AVAILABLE_FRAMES, f => !isStudent || unlockedFrames.includes(f.id));
+            const grid = (list) => `<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: var(--space-4);">${list.map(frameCard).join('')}</div>`;
+            return `${festive.length ? `<div class="ny-shop-head">🎄 Новогодние рамки ${NY_NOTE}</div>${grid(festive)}<div class="ny-shop-head is-regular">🖼️ Обычные рамки</div>` : ''}${grid(regular)}`;
+          })()}
         ` : `
           ${(() => {
             const earned = getUnlockedSecretTitles(student);
@@ -257,8 +262,8 @@ export const ShopView = {
             </div>
           ` : ''}
           <!-- Titles Grid -->
-          <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: var(--space-3);">
-            ${store.getTitlesCatalog().map(t => {
+          ${(() => {
+            const titleCard = t => {
               if (!isStudent) {
                 return `
                   <div class="card" style="padding: var(--space-4); border: 1.5px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-bg-card); display: flex; justify-content: space-between; align-items: center; gap: 8px;">
@@ -296,8 +301,11 @@ export const ShopView = {
                   `}
                 </div>
               `;
-            }).join('')}
-          </div>
+            };
+            const { festive, regular } = splitFestive(store.getTitlesCatalog(), t => !isStudent || unlockedTitles.some(ut => ut.includes(t.text)));
+            const grid = (list) => `<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: var(--space-3);">${list.map(titleCard).join('')}</div>`;
+            return `${festive.length ? `<div class="ny-shop-head">🎄 Новогодние титулы ${NY_NOTE}</div>${grid(festive)}<div class="ny-shop-head is-regular">👑 Обычные титулы</div>` : ''}${grid(regular)}`;
+          })()}
 
           <!-- Secret Titles Information Box -->
           <div style="margin-top: var(--space-5); background: linear-gradient(135deg, rgba(245, 158, 11, 0.1) 0%, rgba(217, 119, 6, 0.15) 100%); border: 1.5px solid #f59e0b; padding: var(--space-4); border-radius: var(--radius-xl);">
@@ -867,6 +875,7 @@ export const ShopView = {
             <div class="form-group" style="margin:0;"><label class="form-label">Значок (эмодзи)</label><input name="icon" class="form-control" value="${t ? t.icon : '🏷️'}" maxlength="16" required></div>
             <div class="form-group" style="margin:0;"><label class="form-label">Название</label><input name="text" class="form-control" value="${t ? t.text.replace(/"/g, '&quot;') : ''}" maxlength="60" required></div>
             <div class="form-group" style="margin:0;"><label class="form-label">Цена, ⭐</label><input name="price" type="number" min="0" step="10" class="form-control" value="${t ? (t.price ?? 150) : 150}" required></div>
+            <label style="display:flex; align-items:center; gap:8px; margin:0; cursor:pointer;"><input type="checkbox" name="festive" ${t?.festive ? 'checked' : ''} style="width:16px; height:16px;"> 🎄 Новогодний: продаётся, пока включено новогоднее оформление</label>
             ${t ? '<div class="form-hint">Если поменять название или значок, он поменяется и у учеников, которые уже купили этот титул.</div>' : ''}
           </form>`,
         footerHtml: `<button type="button" class="btn btn-secondary" onclick="document.getElementById('main-modal').close()">Отмена</button><button type="submit" form="form-title-edit" class="btn btn-primary">Сохранить</button>`,
@@ -874,7 +883,7 @@ export const ShopView = {
           document.getElementById('form-title-edit')?.addEventListener('submit', (e) => {
             e.preventDefault();
             const fd = new FormData(e.target);
-            const res = store.saveTitle({ id: t ? t.id : null, text: fd.get('text'), icon: fd.get('icon'), price: fd.get('price') });
+            const res = store.saveTitle({ id: t ? t.id : null, text: fd.get('text'), icon: fd.get('icon'), price: fd.get('price'), festive: fd.has('festive') });
             if (!res.success) { toast.error(res.message); return; }
             modal.close();
             toast.success('Титул сохранён');

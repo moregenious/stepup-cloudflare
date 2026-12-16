@@ -34,9 +34,12 @@ import { mountPaymentReminder, paymentReminderLine } from '../components/payment
 import { checkTypedWord, cleanTranslation, cleanEnglishWord } from '../utils/wordCheck.js';
 import { isTextbookAllowed } from '../utils/textbookLevel.js';
 
+/** '1 раз в неделю' / '3 раза в неделю' */
+const timesAWeek = (n) => { const k = Math.max(1, Number(n) || 1); return `${k} ${k % 10 >= 2 && k % 10 <= 4 && (k % 100 < 10 || k % 100 >= 20) ? 'раза' : 'раз'} в неделю`; };
+
 /** Games on the choice page (key = GamesView.activeTab, streakKey = field of the game progress) */
 // Easy games first (the youngest find them at once), sentence building and conditionals last
-const GAMES = [
+export const GAMES = [
   { key: 'colors', icon: '🎨', name: 'Цвета', desc: 'Узнай цвет по-английски', streakKey: 'colorsStreak', easy: true },
   { key: 'animals', icon: '🦁', name: 'Животные', desc: 'Найди животное по картинке', streakKey: 'animalsStreak', easy: true },
   { key: 'numbers', icon: '🔢', name: 'Числа', desc: 'Числа словами: от 1 до миллиона и дроби', streakKey: 'numbersStreak', easy: true },
@@ -226,12 +229,13 @@ export const GamesView = {
           ${GAMES.map(g => {
             // Colours / animals: once a week for groups past English World 1
             const easy = isStudent && studentId ? store.easyGameStatus(studentId, g.key) : { limited: false, locked: false };
+            const easyNote = easy.perWeek > 1 ? `${timesAWeek(easy.perWeek)}, осталось ${easy.left}` : timesAWeek(easy.perWeek);
             return `
-            <button type="button" class="games-choice-card tab-game-btn ${easy.locked ? 'is-locked' : ''}" data-game="${g.key}" data-locked="${easy.locked ? '1' : ''}">
+            <button type="button" class="games-choice-card tab-game-btn ${easy.locked ? 'is-locked' : ''}" data-game="${g.key}" data-locked="${easy.locked ? '1' : ''}" data-per-week="${easy.perWeek || 1}">
               <span class="games-choice-icon">${easy.locked ? '🔒' : g.icon}</span>
               <span class="games-choice-text">
                 <span class="games-choice-name">${g.name}${g.easy ? ' <span class="games-choice-easy">легко</span>' : ''}</span>
-                <span class="games-choice-desc">${easy.locked ? 'Уже сыграно на этой неделе. Снова — с понедельника' : easy.limited ? `${g.desc} · 1 раз в неделю` : g.desc}</span>
+                <span class="games-choice-desc">${easy.locked ? 'На этой неделе уже сыграно. Снова — с понедельника' : easy.limited ? `${g.desc} · ${easyNote}` : g.desc}</span>
               </span>
               ${isStudent ? `<span class="games-choice-streak" title="Побед 10/10 подряд для секретного титула">🔥 ${progress[g.streakKey] || 0}/3</span>` : ''}
             </button>
@@ -250,7 +254,7 @@ export const GamesView = {
     container.querySelectorAll('.tab-game-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         if (btn.dataset.locked) {
-          toast.info('Эта игра для твоей группы — 1 раз в неделю. Снова можно будет сыграть с понедельника!');
+          toast.info(`Эта игра для твоей группы — ${timesAWeek(Number(btn.dataset.perWeek) || 1)}. Снова можно будет сыграть с понедельника!`);
           return;
         }
         this.activeTab = btn.dataset.game;
@@ -853,7 +857,8 @@ export const GamesView = {
     // A round over the weekly limit of an older group counts for nothing (no points, no streak)
     const weekLocked = Boolean(award?.weekLocked);
     const result = isStudent && studentId && !weekLocked ? store.recordGameResult(studentId, kind, state.score, 10) : { currentStreak: 0 };
-    const lockedNow = isStudent && studentId && store.easyGameStatus(studentId, kind).locked;
+    const easyNow = isStudent && studentId ? store.easyGameStatus(studentId, kind) : {};
+    const lockedNow = Boolean(easyNow.locked);
 
     this.openResult({
       title: state.score === 10 ? '🎯 10 из 10! Отлично!' : 'Раунд завершён!',
@@ -869,7 +874,7 @@ export const GamesView = {
             <div style="font-size: var(--font-size-sm); color:#0284c7; font-weight:700;">Серия побед 10/10 подряд: ${result.currentStreak || 0} из 3</div>
           ` : ''}
           ${result.newTitleUnlocked ? `<div class="games-new-title">🏆 Новый секретный титул: «${result.newTitleUnlocked}»!</div>` : ''}
-          ${lockedNow ? `<div style="font-size: var(--font-size-sm); color: var(--color-text-muted); margin-top: 8px;">${weekLocked ? 'Баллы за эту игру уже получены на этой неделе.' : ''} Для твоей группы эта игра — 1 раз в неделю. Снова — с понедельника!</div>` : ''}
+          ${lockedNow ? `<div style="font-size: var(--font-size-sm); color: var(--color-text-muted); margin-top: 8px;">${weekLocked ? 'Баллы за эту игру уже получены на этой неделе.' : ''} Для твоей группы эта игра — ${timesAWeek(easyNow.perWeek)}. Снова — с понедельника!</div>` : ''}
         </div>`,
       footerHtml: lockedNow
         ? `<button type="button" class="btn btn-primary" id="btn-picture-back" style="width:100%;">← К другим играм</button>`
@@ -1045,10 +1050,11 @@ export const GamesView = {
     const level = NUMBER_LEVELS.find(l => l.id === state.level);
     const isStudent = auth.isStudent();
     const award = isStudent && studentId ? store.awardGamePoints(studentId, state.score, 'numbers', `Числа · ${level.name}`) : null;
-    // Older groups: once a week (like colours and animals); a round over that counts for nothing
+    // Limited rounds a week (like colours and animals); a round over that counts for nothing
     const weekLocked = Boolean(award?.weekLocked);
     const result = isStudent && studentId && !weekLocked ? store.recordGameResult(studentId, 'numbers', state.score, 10, { level: state.level }) : { currentStreak: 0 };
-    const lockedNow = isStudent && studentId && store.easyGameStatus(studentId, 'numbers').locked;
+    const easyNow = isStudent && studentId ? store.easyGameStatus(studentId, 'numbers') : {};
+    const lockedNow = Boolean(easyNow.locked);
     const nextLevel = result.levelUnlocked ? NUMBER_LEVELS.find(l => l.id === result.levelUnlocked) : null;
 
     this.openResult({
@@ -1066,7 +1072,7 @@ export const GamesView = {
           ` : ''}
           ${nextLevel ? `<div class="games-new-title">🔓 Открыт уровень ${nextLevel.name}!</div>` : ''}
           ${result.newTitleUnlocked ? `<div class="games-new-title">🏆 Новый секретный титул: «${result.newTitleUnlocked}»!</div>` : ''}
-          ${lockedNow ? `<div style="font-size: var(--font-size-sm); color: var(--color-text-muted); margin-top: 8px;">${weekLocked ? 'Баллы за эту игру уже получены на этой неделе.' : ''} Для твоей группы эта игра — 1 раз в неделю. Снова — с понедельника!</div>` : ''}
+          ${lockedNow ? `<div style="font-size: var(--font-size-sm); color: var(--color-text-muted); margin-top: 8px;">${weekLocked ? 'Баллы за эту игру уже получены на этой неделе.' : ''} Для твоей группы эта игра — ${timesAWeek(easyNow.perWeek)}. Снова — с понедельника!</div>` : ''}
         </div>`,
       footerHtml: lockedNow
         ? `<button type="button" class="btn btn-primary" id="btn-num-back-games" style="width:100%;">← К другим играм</button>`

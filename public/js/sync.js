@@ -22,7 +22,12 @@ const IGNORED_FIELDS = {
   students: new Set(['vocabularyPool', 'totalPoints', 'lifetimePoints', 'pointsLedger', 'gameLedger', 'surveyBonusAwarded', 'lastBirthdayBonusYear', 'easyGameWeeks'])
 };
 
-const CACHE_PREFIX = 'stepup_cache_v2_';
+// v3: v2 copies could hold another account's data (an answer that arrived after switching accounts, see pullNow);
+// a new name makes every device load its data from the server once
+const CACHE_PREFIX = 'stepup_cache_v3_';
+const OLD_CACHE_PREFIXES = ['stepup_cache_v2_'];
+/** Keys of localStorage (via key(i): works in every browser and in tests) */
+const storageKeys = () => { const out = []; for (let i = 0; i < localStorage.length; i++) out.push(localStorage.key(i)); return out; };
 const isPlain = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const jclone = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
 const jeq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -190,6 +195,12 @@ export class SyncEngine {
     this.dirty = false;        // local edits waiting to be sent
     this.pushing = false;      // a push request is in flight
     this.retryCount = 0;
+    this.gen = 0;              // +1 on every stop(): answers to requests of an earlier session are thrown away
+  }
+
+  /** Who the current requests are for: an answer is applied only if this is still the same afterwards */
+  sessionStamp() {
+    return `${this.gen}|${this.cacheKey() || ''}`;
   }
 
   // ---------------- lifecycle ----------------
@@ -215,6 +226,8 @@ export class SyncEngine {
 
   stop({ clearCache = false } = {}) {
     this.started = false;
+    this.gen += 1;
+    clearTimeout(this._cacheTimer);
     clearTimeout(this.pushTimer);
     clearTimeout(this.retryTimer);
     clearInterval(this.pollTimer);
@@ -259,8 +272,11 @@ export class SyncEngine {
     const key = this.cacheKey();
     if (!key) return;
     try {
+      OLD_CACHE_PREFIXES.forEach(p => storageKeys().filter(k => k.startsWith(p)).forEach(k => localStorage.removeItem(k)));
       const raw = localStorage.getItem(key);
-      if (raw) this.shards = JSON.parse(raw).shards || {};
+      const saved = raw ? JSON.parse(raw) : null;
+      // a copy saved for another account is never used
+      if (saved && (!saved.owner || saved.owner === key)) this.shards = saved.shards || {};
     } catch (e) { this.shards = {}; }
   }
 
@@ -269,14 +285,14 @@ export class SyncEngine {
     this._cacheTimer = setTimeout(() => {
       const key = this.cacheKey();
       if (!key) return;
-      try { localStorage.setItem(key, JSON.stringify({ shards: this.shards })); }
+      try { localStorage.setItem(key, JSON.stringify({ owner: key, shards: this.shards })); }
       catch (e) { try { localStorage.removeItem(key); } catch (e2) { /* ignore */ } }
     }, 800);
   }
 
   static clearAllCaches() {
     try {
-      Object.keys(localStorage).filter(k => k.startsWith(CACHE_PREFIX)).forEach(k => localStorage.removeItem(k));
+      storageKeys().filter(k => [CACHE_PREFIX, ...OLD_CACHE_PREFIXES].some(p => k.startsWith(p))).forEach(k => localStorage.removeItem(k));
     } catch (e) { /* ignore */ }
   }
 
@@ -343,7 +359,11 @@ export class SyncEngine {
   // ---------------- pull ----------------
   async pullNow({ full = false, want = null } = {}) {
     const body = want ? { want } : { known: this.knownRevs() };
+    const stamp = this.sessionStamp();
     const resp = await apiRequest('/api/state', { body });
+    // The account changed while the request was on its way (e.g. brother and sister on one phone):
+    // this answer is the previous account's data and must not become the new account's copy
+    if (!this.started || stamp !== this.sessionStamp()) return false;
     const changed = this.applyShardResponse(resp.shards, { fullKeys: resp.keys || null });
     const firstAnswer = !this.fresh;
     this.fresh = true;
@@ -428,6 +448,7 @@ export class SyncEngine {
 
     setStatus('saving');
     let resp;
+    const stamp = this.sessionStamp();
     this.pushing = true;
     try {
       const body = { ops };
@@ -436,6 +457,7 @@ export class SyncEngine {
       resp = await apiRequest('/api/push', { body, timeoutMs: 10000 + Math.ceil(size / 10), keepalive });
       this.retryCount = 0;
     } catch (err) {
+      if (!this.started || stamp !== this.sessionStamp()) return;
       this.dirty = true;
       if (err.status === 401 || err.status === 403) { setStatus('error', err); return; }
       setStatus(err.network ? 'offline' : 'error', err);
@@ -455,6 +477,7 @@ export class SyncEngine {
       this.pushing = false;
     }
 
+    if (!this.started || stamp !== this.sessionStamp()) return; // answer for the previous account
     this.applyShardResponse(resp.shards);
     const rejected = (resp.results || []).filter(r => !r.ok);
     // Rows we just sent are now owned by the server version; keep only edits made during the request

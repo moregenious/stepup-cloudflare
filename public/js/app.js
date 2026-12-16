@@ -32,7 +32,9 @@ import { HomeworkView } from './views/homeworkView.js';
 import { IrregularVerbsView } from './views/irregularVerbsView.js';
 import { SurveyView } from './views/surveyView.js';
 import { SchoolYearView } from './views/schoolYearView.js';
+import { RatingView } from './views/ratingView.js';
 import { initTheme } from './theme.js';
+import { initFestive, syncFestive } from './festive.js';
 import { mountPaymentReminder, paymentDotHtml } from './components/paymentReminder.js';
 
 export class App {
@@ -85,9 +87,11 @@ export class App {
     window.app = this;
     modal.init();
     initTheme();
+    initFestive();
 
     const NO_BACKGROUND_RELOAD_ROUTES = new Set([
       '#school-year',
+      '#rating',
       '#games',
       '#vocabulary',
       '#irregular-verbs',
@@ -125,6 +129,7 @@ export class App {
 
     // Re-render when store changes
     store.subscribe(() => {
+      syncFestive();
       if (auth.isAuthenticated()) {
         // Always keep badges and header profile up to date smoothly
         this.updateSidebarBadges();
@@ -343,6 +348,10 @@ export class App {
           <span class="nav-item-icon">⭐</span>
           <span>Баллы и оценки</span>
         </a>
+        <a href="#rating" class="nav-item ${this.currentHash === '#rating' ? 'active' : ''}">
+          <span class="nav-item-icon">🏆</span>
+          <span>Рейтинг и игры</span>
+        </a>
         <a href="#payments" class="nav-item ${this.currentHash === '#payments' ? 'active' : ''}">
           <span class="nav-item-icon">💳</span>
           <span>Оплата обучения</span>
@@ -425,6 +434,10 @@ export class App {
         <a href="#scoring" class="nav-item ${this.currentHash === '#scoring' ? 'active' : ''}">
           <span class="nav-item-icon">⭐</span>
           <span>Оценить ученика</span>
+        </a>
+        <a href="#rating" class="nav-item ${this.currentHash === '#rating' ? 'active' : ''}">
+          <span class="nav-item-icon">🏆</span>
+          <span>Рейтинг и игры</span>
         </a>
         <a href="#games" class="nav-item ${this.currentHash === '#games' ? 'active' : ''}">
           <span class="nav-item-icon">🎮</span>
@@ -873,6 +886,9 @@ export class App {
           break;
         case '#school-year':
           SchoolYearView.render(container);
+          break;
+        case '#rating':
+          RatingView.render(container);
           break;
         default:
           AdminDashboard.render(container);

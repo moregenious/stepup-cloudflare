@@ -255,10 +255,13 @@ test('Cloudflare Worker API (D1 + R2)', async () => {
   const easyGame = (id, gameKey) => ({ c: 'pointRecords', id, t: 'put', v: { studentId: 'stu-1', points: 5, gameScore: 5, gameKey, gameTitle: 'Цвета', category: 'Мини-игры' } });
   const easyWeeks = async () => rowsOf(await call('/api/state', { body: { known: {} }, cookie: student.cookie }), 'students').find(s => s.id === 'stu-1').easyGameWeeks || {};
   await call('/api/push', { cookie: student.cookie, body: { ops: [easyGame('pt-easy-1', 'colors')] } });
-  assert.match(String((await easyWeeks()).colors), /^\d{4}-W\d{2}$/, 'Book A: the round of this week is remembered');
+  assert.match(String((await easyWeeks()).colors?.w), /^\d{4}-W\d{2}$/, 'Book A: the round of this week is remembered');
+  assert.equal((await easyWeeks()).colors.n, 1);
   await call('/api/push', { cookie: admin.cookie, body: { ops: [{ c: 'groups', id: 'grp-a', t: 'patch', set: [[['textbook'], 'English World 1']], unset: [] }] } });
   await call('/api/push', { cookie: student.cookie, body: { ops: [easyGame('pt-easy-2', 'animals')] } });
-  assert.equal((await easyWeeks()).animals, undefined, 'English World 1: no weekly limit');
+  assert.equal((await easyWeeks()).animals?.n, 1, 'English World 1: counted too (3 a week)');
+  await call('/api/push', { cookie: student.cookie, body: { ops: [easyGame('pt-easy-3', 'colors')] } });
+  assert.equal((await easyWeeks()).colors.n, 2, 'English World 1: a second round of colours this week is accepted');
 
   // Present from staff browsers: only the first is accepted, a deleted present does not come back, hand-made gifts stay free
   const twoDaysAgo = new Date(Date.now() - 2 * 86400000);
@@ -351,6 +354,18 @@ test('Cloudflare Worker API (D1 + R2)', async () => {
   assert.ok(!csv.text.includes('nested') && !csv.text.includes('2001-01-01'), 'nested props dropped, old timestamps clamped');
   const plain = await call('/api/events', { method: 'GET', cookie: admin.cookie });
   assert.ok(plain.text.includes('stu-1'));
+
+  // New Year look: only the admin switches it; students and the login page (no session) see the choice
+  const look = (cookie, v) => call('/api/push', { cookie, body: { ops: [{ c: 'settings', id: 'festive', t: 'put', v }] } });
+  const publicLook = async () => (await call('/api/config', { method: 'GET' })).json.festive;
+  assert.equal(await publicLook(), '', 'off until the admin switches it on');
+  assert.equal((await look(teacher.cookie, { on: true, style: 'night' })).json.results[0].ok, false, 'a teacher cannot');
+  assert.equal((await look(student.cookie, { on: true, style: 'night' })).json.results[0].ok, false, 'a student cannot');
+  assert.equal((await look(admin.cookie, { on: true, style: 'classic' })).json.results[0].ok, true);
+  assert.equal(await publicLook(), 'classic');
+  assert.equal(rowsOf(await call('/api/state', { body: { known: {} }, cookie: student.cookie }), 'settings').some(r => r && r.style === 'classic'), true);
+  await look(admin.cookie, { on: false, style: 'classic' });
+  assert.equal(await publicLook(), '');
 
   // Backup export is a shard backup that can be converted back
   const exp = await call('/api/admin?action=export', { method: 'GET', cookie: admin.cookie });

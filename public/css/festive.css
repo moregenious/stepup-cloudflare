@@ -1,0 +1,192 @@
+/* New Year look: <html data-festive="night | classic | ginger">, set by js/festive.js (drawings --fx-* come from there too).
+   Without the attribute nothing here applies, except the admin's switch at the end of the file. */
+
+/* ---------- Colours of the styles ---------- */
+:root[data-festive="night"] {
+  --color-primary: #2058d6; --color-primary-hover: #1a48b3; --color-primary-active: #163c94; --color-primary-subtle: #dfeafd; --color-primary-text: #17397f;
+  --color-bg-app: #e6f0fa; --color-bg-subtle: #f2f7fd; --color-bg-hover: #e9f1fb;
+  --color-border: #c8dcf0; --color-border-subtle: #deeaf6; --color-border-strong: #a9c6e3; --color-border-focus: #2058d6;
+  --color-text-muted: #64788f;
+  --color-bg-sidebar: #0b1f3f; --color-bg-sidebar-hover: #17355f; --color-bg-sidebar-active: #20467a; --color-text-sidebar: #d5e4f5; --color-text-sidebar-muted: #8fb0d3;
+  --fx-hero: linear-gradient(135deg, #0b1f3f 0%, #17407e 55%, #2a6cb8 100%); --fx-gold: #fbbf24;
+}
+:root[data-festive="classic"] {
+  --color-primary: #15703f; --color-primary-hover: #105a32; --color-primary-active: #0c4627; --color-primary-subtle: #dcf1e4; --color-primary-text: #0f5530;
+  --color-bg-app: #e9f3ec; --color-bg-subtle: #f3f9f5; --color-bg-hover: #e8f4ec;
+  --color-border: #c6decf; --color-border-subtle: #dcebe1; --color-border-strong: #a3c8b1; --color-border-focus: #15703f;
+  --color-text-muted: #61776a;
+  --color-bg-sidebar: #6a1320; --color-bg-sidebar-hover: #852032; --color-bg-sidebar-active: #93293b; --color-text-sidebar: #fbe4e4; --color-text-sidebar-muted: #e2a5aa;
+  --fx-hero: linear-gradient(135deg, #5d101b 0%, #8f2030 52%, #1a6b40 100%); --fx-gold: #eab308;
+}
+:root[data-festive="ginger"] {
+  --color-primary: #ab4a1a; --color-primary-hover: #8d3b13; --color-primary-active: #722f0f; --color-primary-subtle: #fbe6d5; --color-primary-text: #7d3410;
+  --color-bg-app: #f8ebdc; --color-bg-subtle: #fdf6ee; --color-bg-hover: #fbeee0; --color-bg-card: #fffdfa; --color-bg-input: #fffdfa;
+  --color-border: #ecd2b6; --color-border-subtle: #f5e5d3; --color-border-strong: #d9b48e; --color-border-focus: #ab4a1a;
+  --color-text-main: #33190c; --color-text-secondary: #69452f; --color-text-muted: #856650;
+  --color-bg-sidebar: #43251a; --color-bg-sidebar-hover: #5b3525; --color-bg-sidebar-active: #6d402d; --color-text-sidebar: #f8e4d2; --color-text-sidebar-muted: #cda283;
+  --fx-hero: linear-gradient(135deg, #43251a 0%, #8c431d 55%, #c8578a 100%); --fx-gold: #fbbf24;
+}
+:root[data-theme="dark"][data-festive="night"] {
+  --color-primary: #2d6be0; --color-primary-subtle: #15305f; --color-primary-text: #c3dafe;
+  --color-bg-app: #071429; --color-bg-card: #0f2342; --color-bg-input: #0a1a34; --color-bg-hover: #183258; --color-bg-subtle: #0a1a34;
+  --color-border: #214069; --color-border-subtle: #18325a; --color-border-strong: #335a8d; --color-text-muted: #93acc9;
+}
+:root[data-theme="dark"][data-festive="classic"] {
+  --color-primary: #1a8049; --color-primary-subtle: #123c26; --color-primary-text: #bbf7d0;
+  --color-bg-app: #08150f; --color-bg-card: #10261b; --color-bg-input: #0b1c14; --color-bg-hover: #19382a; --color-bg-subtle: #0b1c14;
+  --color-border: #23472f; --color-border-subtle: #1a3826; --color-border-strong: #386347; --color-text-muted: #94b3a1;
+}
+:root[data-theme="dark"][data-festive="ginger"] {
+  --color-primary: #bd5a26; --color-primary-subtle: #4a2411; --color-primary-text: #fed7aa;
+  --color-bg-app: #190e08; --color-bg-card: #2a1810; --color-bg-input: #1f110a; --color-bg-hover: #3b2317; --color-bg-subtle: #1f110a;
+  --color-border: #4c3020; --color-border-subtle: #3a2417; --color-border-strong: #6d4830;
+  --color-text-main: #f7e9dc; --color-text-secondary: #e0c6b1; --color-text-muted: #bd9c84;
+}
+
+/* The dark theme writes its own navy over inline colours: use the colours of the style instead */
+:root[data-theme="dark"][data-festive] .mobile-bottom-bar, :root[data-theme="dark"][data-festive] header { background: var(--color-bg-card) !important; border-color: var(--color-border) !important; }
+:root[data-theme="dark"][data-festive] .form-control, :root[data-theme="dark"][data-festive] select, :root[data-theme="dark"][data-festive] input, :root[data-theme="dark"][data-festive] textarea { background-color: var(--color-bg-input); border-color: var(--color-border-strong); }
+:root[data-theme="dark"][data-festive] .btn-secondary, :root[data-theme="dark"][data-festive] .btn-ghost { background-color: var(--color-bg-hover); border-color: var(--color-border-strong); }
+:root[data-theme="dark"][data-festive] .table th, :root[data-theme="dark"][data-festive] .data-table th { background-color: var(--color-bg-subtle); }
+:root[data-theme="dark"][data-festive] [style*="#f8fafc"], :root[data-theme="dark"][data-festive] [style*="#f1f5f9"],
+:root[data-theme="dark"][data-festive] .weekly-day-col, :root[data-theme="dark"][data-festive] .weekly-day-header-cell { background: var(--color-bg-subtle) !important; }
+:root[data-theme="dark"][data-festive] .weekly-day-col, :root[data-theme="dark"][data-festive] .weekly-day-header-cell { border-color: var(--color-border) !important; }
+:root[data-theme="dark"][data-festive] [style*="#eef2ff"], :root[data-theme="dark"][data-festive] [style*="#e0e7ff"] { background: var(--color-primary-subtle) !important; border-color: var(--color-border-strong) !important; }
+:root[data-festive] [style*="color: #3730a3"], :root[data-festive] [style*="color: #4338ca"], :root[data-festive] [style*="color:#3730a3"], :root[data-festive] [style*="color:#4338ca"] { color: var(--color-primary-text) !important; }
+:root[data-festive]:not([data-theme="dark"]) [style*="#eef2ff 0%"] { background: var(--color-primary-subtle) !important; border-color: var(--color-border-strong) !important; }
+
+/* Text in the main colour must stay readable on dark cards */
+:root[data-theme="dark"][data-festive] .btn-outline-primary, :root[data-theme="dark"][data-festive] .main-content a:not(.btn),
+:root[data-theme="dark"][data-festive] .main-content [style*="color:var(--color-primary)"], :root[data-theme="dark"][data-festive] .main-content [style*="color: var(--color-primary)"] { color: var(--color-primary-text) !important; }
+:root[data-theme="dark"][data-festive] .mobile-bottom-item.active { color: var(--color-primary-text); }
+:root[data-theme="dark"][data-festive] .btn-vacation-toggle { background: var(--color-bg-hover); border-color: var(--color-border-strong); }
+
+/* ---------- Page ---------- */
+:root[data-festive] ::selection { background: var(--color-primary); color: #fff; }
+:root[data-festive] ::-webkit-scrollbar-thumb { background: repeating-linear-gradient(-45deg, var(--color-primary) 0 7px, var(--color-border-strong) 7px 14px); }
+:root[data-festive] .main-wrapper { position: relative; }
+
+#festive-snow { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 900; }
+#festive-snow[hidden], #festive-garland[hidden], #festive-strip[hidden] { display: none; }
+
+/* String of lights under the header (at the top of the login page) */
+#festive-garland { position: sticky; top: var(--header-height); height: 0; z-index: 19; pointer-events: none; flex-shrink: 0; }
+#festive-garland::before, #festive-garland::after { content: ''; position: absolute; left: 0; right: 0; top: -2px; height: 30px; background: var(--fx-garland-a) repeat-x 0 0; animation: festiveBlink 2.6s ease-in-out infinite; }
+#festive-garland::after { background-image: var(--fx-garland-b); animation-delay: -1.3s; }
+@keyframes festiveBlink { 0%, 100% { opacity: 1; } 50% { opacity: .62; } }
+
+#festive-garland.is-top { position: absolute; top: 0; left: 0; right: 0; }
+/* The village stands at the bottom of the window, behind the login card */
+:root[data-festive] .main-wrapper:has(.auth-page-wrapper)::after { content: ''; position: fixed; left: 0; right: 0; bottom: 0; height: 110px; z-index: -1; background: var(--fx-village) repeat-x center bottom / auto 110px; pointer-events: none; }
+
+/* Strip with the winter village over each section */
+#festive-strip {
+  position: relative; flex-shrink: 0; display: flex; align-items: center; gap: 14px; min-height: 112px; padding: 30px var(--space-6) 26px;
+  background: var(--fx-hill) repeat-x right bottom / auto 72px, var(--fx-hero); color: #fff;
+}
+/* The village starts to the right of the text */
+#festive-strip::before { content: ''; position: absolute; inset: 0 0 0 330px; background: var(--fx-village) repeat-x right bottom / auto 72px, var(--fx-flakes-light) 0 0; -webkit-mask-image: linear-gradient(90deg, transparent, #000 110px); mask-image: linear-gradient(90deg, transparent, #000 110px); pointer-events: none; }
+#festive-strip > * { position: relative; }
+.festive-strip-icon { font-size: 2.1rem; line-height: 1; transform-origin: 50% 0; animation: festiveSwing 4s ease-in-out infinite; }
+@keyframes festiveSwing { 0%, 100% { transform: rotate(-7deg); } 50% { transform: rotate(7deg); } }
+.festive-strip-text { display: flex; flex-direction: column; min-width: 0; margin-bottom: 10px; text-shadow: 0 1px 6px rgba(0, 0, 0, .45); }
+.festive-strip-text b { font-size: 1.15rem; line-height: 1.25; }
+.festive-strip-text small { font-size: .85rem; font-weight: 600; opacity: .95; }
+.festive-snow-btn { margin-left: auto; align-self: flex-start; padding: 5px 12px; border-radius: 99px; border: 1px solid rgba(255, 255, 255, .45); background: rgba(0, 0, 0, .28); color: #fff; font-size: .75rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.festive-snow-btn:hover { background: rgba(0, 0, 0, .45); }
+.festive-snow-btn[hidden] { display: none; }
+
+/* ---------- Snow on cards ---------- */
+:root[data-festive] :is(.card, .stat-card, .filter-bar, .games-choice-card, .auth-card, .weekly-board, .att-stat, .iv-header-card, .iv-control-card, .weekly-schedule-toolbar, .survey-form-card, .group-leaderboard-card, .homework-reader-card, .iv-table-card, .schedule-matrix-card, .weekly-schedule-wrapper, .quick-action-btn, .contract-row, .gs-tile, .cabinet-homework-banner) { position: relative; }
+:root[data-festive] :is(.card, .stat-card, .filter-bar, .student-card, .shop-card, .games-choice-card, .auth-card, .weekly-board, .att-stat, .explorer-item, .iv-header-card, .iv-control-card, .weekly-schedule-toolbar, .survey-form-card, .podium-card, .group-leaderboard-card, .homework-reader-card, .iv-table-card, .schedule-matrix-card, .live-lesson-card, .quick-action-btn, .contract-row, .gs-tile, .cabinet-homework-banner)::before {
+  content: ''; position: absolute; left: 6px; right: 6px; top: -7px; height: 18px; pointer-events: none; z-index: 1;
+  background: var(--fx-snow-cap) repeat-x 0 0; border-radius: 9px 9px 0 0; filter: drop-shadow(0 1px 1px rgba(30, 64, 110, .18));
+}
+/* Cards that cut off everything outside: the snow lies inside the edge */
+:root[data-festive] :is(.group-leaderboard-card, .homework-reader-card, .iv-table-card, .schedule-matrix-card, .live-lesson-card)::before { top: -4px; left: 0; right: 0; }
+/* Small or tightly filled blocks: less snow, so that it never covers text */
+:root[data-festive] :is(.contract-row, .gs-tile, .att-stat)::before { top: -6px; height: 12px; background-size: 120px 12px; }
+:root[data-festive] .card:is([style*="padding: 0"], [style*="padding:0"], :has(> .table-responsive:first-child))::before { top: -13px; }
+:root[data-festive] .card .card::before { display: none; }
+:root[data-theme="dark"][data-festive] :is(.card, .stat-card, .filter-bar, .student-card, .shop-card, .games-choice-card, .auth-card, .weekly-board, .att-stat, .explorer-item, .podium-card)::before { opacity: .88; }
+/* Neighbouring cards start at different places of the drift */
+:root[data-festive] :is(.stat-card, .student-card, .shop-card, .games-choice-card, .explorer-item, .card):nth-child(3n+2)::before { background-position-x: -64px; }
+:root[data-festive] :is(.stat-card, .student-card, .shop-card, .games-choice-card, .explorer-item, .card):nth-child(3n)::before { background-position-x: -118px; }
+
+/* ---------- Buttons, tabs, fields ---------- */
+:root[data-festive] :is(.btn-primary, .btn-danger, .btn-success) { background-image: var(--fx-snow-cap); background-repeat: repeat-x; background-position: 0 -5px; background-size: 130px 13px; }
+:root[data-festive] :is(.btn-sm, .btn-xs):is(.btn-primary, .btn-danger, .btn-success) { background-size: 92px 9px; background-position: 0 -4px; }
+:root[data-festive] .btn-secondary, :root[data-festive] .btn-outline-primary { border-color: var(--color-border-strong); }
+:root[data-festive] .form-control:focus, :root[data-festive] .header-search input:focus { border-color: var(--color-primary); box-shadow: 0 0 0 3px var(--color-primary-subtle), 0 0 14px color-mix(in srgb, var(--fx-gold) 45%, transparent); }
+:root[data-festive]:not([data-theme="dark"]) .form-control { border-color: var(--color-border-strong); }
+:root[data-festive] :is(.rt-tab, .weekly-chip, .shop-tab-pill, .auth-tab-btn, .lm-tab):is(.is-on, .active) { box-shadow: 0 0 0 2px color-mix(in srgb, var(--fx-gold) 65%, transparent); }
+
+/* ---------- Tables, lists, titles ---------- */
+:root[data-festive] :is(.data-table, .table) thead th, :root[data-festive] .rt-head { border-bottom: 3px solid transparent; border-image: repeating-linear-gradient(90deg, var(--color-primary) 0 14px, var(--fx-gold) 14px 18px, var(--color-border-strong) 18px 32px) 1; }
+:root[data-festive] .card-title::after { content: '❄'; color: var(--color-primary); opacity: .5; font-size: .8em; margin-left: 4px; }
+:root[data-festive] .section-title-wrap h1::after { content: ' ✨'; font-size: .7em; }
+:root[data-festive] .empty-state-icon { font-size: 0; opacity: 1; }
+:root[data-festive] .empty-state-icon::after { content: '⛄'; font-size: 3rem; }
+:root[data-festive] .modal-header { background: var(--fx-flakes-soft) 0 0, var(--fx-hero); border-bottom: 0; border-radius: var(--radius-xl) var(--radius-xl) 0 0; }
+:root[data-festive] .modal-header, :root[data-festive] .modal-header :is(h2, h3, h4, .modal-title, button, .text-muted) { color: #fff !important; }
+:root[data-festive] .toast::after { content: '🎄'; margin-left: auto; }
+
+/* ---------- Section blocks with their own colours ---------- */
+:root[data-festive] .student-hero-banner { background: var(--fx-flakes-soft) 0 0, var(--fx-hero); }
+:root[data-festive] :is([style*="#1e1b4b 0%"], [style*="#0f172a, #1e293b"]) { background: var(--fx-flakes-soft) 0 0, var(--fx-hero) !important; }
+:root[data-festive] .cabinet-homework-banner { background: var(--color-bg-card); border-color: var(--color-border-strong); }
+:root[data-festive]:not([data-theme="dark"]) .group-leaderboard-card { background: linear-gradient(180deg, var(--color-bg-card), var(--color-bg-subtle)); }
+:root[data-festive] .brand-icon { position: relative; background: linear-gradient(135deg, var(--color-primary), var(--fx-gold)); box-shadow: none; }
+:root[data-festive] .brand-icon::after, :root[data-festive] .user-avatar::after { content: ''; position: absolute; left: -9px; top: -15px; width: 36px; height: 30px; background: var(--fx-hat) no-repeat center / contain; transform: rotate(-14deg); pointer-events: none; }
+:root[data-festive] .user-avatar { position: relative; }
+
+:root[data-festive] [style*="#0f172a, #1e293b"] [style*="color"] { color: #fff !important; }
+
+/* ---------- Menu ---------- */
+:root[data-festive] .app-sidebar { background-image: var(--fx-flakes-light); background-size: 240px 160px; background-blend-mode: normal; }
+:root[data-festive] .app-sidebar::before { content: ''; position: absolute; inset: 0; background: var(--color-bg-sidebar); opacity: .84; pointer-events: none; }
+:root[data-festive] .app-sidebar > * { position: relative; }
+:root[data-festive] .sidebar-footer { background: var(--fx-village) repeat-x 0 0 / auto 62px, rgba(0, 0, 0, .18); padding-top: 74px; }
+:root[data-festive] .nav-item.active { box-shadow: none; background-image: var(--fx-snow-cap); background-repeat: repeat-x; background-position: 0 -5px; background-size: 130px 13px; }
+:root[data-festive="classic"] .nav-item.btn-app-logout { color: #fecaca !important; }
+
+/* ---------- Phones ---------- */
+:root[data-festive] .mobile-bottom-bar::before { content: ''; position: absolute; left: 0; right: 0; top: -8px; height: 18px; background: var(--fx-snow-cap) repeat-x; pointer-events: none; }
+@media (max-width: 768px) {
+  #festive-garland { top: 52px; }
+  #festive-strip { min-height: 88px; padding: 28px var(--space-3) 20px; gap: 10px; background-size: auto 52px, auto; }
+  #festive-strip::before { left: 190px; background-size: auto 52px, auto; }
+  .festive-strip-icon { font-size: 1.6rem; }
+  .festive-strip-text b { font-size: .95rem; }
+  .festive-strip-text small { font-size: .76rem; }
+  .festive-snow-btn { font-size: .68rem; padding: 4px 8px; }
+  :root[data-festive] .main-content { padding-top: 18px !important; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #festive-garland::before, #festive-garland::after, .festive-strip-icon { animation: none; }
+}
+@media print {
+  #festive-snow, #festive-garland, #festive-strip { display: none !important; }
+  :root[data-festive] *::before { background-image: none !important; }
+}
+
+/* ---------- The admin's switch (always styled) ---------- */
+.festive-admin { margin-bottom: var(--space-6); }
+.festive-admin-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.festive-switch { display: inline-flex; align-items: center; gap: 10px; font-size: .88rem; font-weight: 700; color: var(--color-text-main); cursor: pointer; }
+.festive-switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.festive-switch-track { position: relative; width: 46px; height: 26px; border-radius: 99px; background: var(--color-border-strong); transition: background .2s; flex-shrink: 0; }
+.festive-switch-track::after { content: ''; position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .2s; }
+.festive-switch input:checked + .festive-switch-track { background: #16a34a; }
+.festive-switch input:checked + .festive-switch-track::after { transform: translateX(20px); }
+.festive-switch input:focus-visible + .festive-switch-track { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+.festive-styles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 10px; }
+.festive-style { display: flex; align-items: center; gap: 12px; padding: 10px 12px; text-align: left; border-radius: var(--radius-md); border: 2px solid var(--color-border); background: var(--color-bg-subtle); color: var(--color-text-main); cursor: pointer; }
+.festive-style:hover { border-color: var(--color-border-strong); }
+.festive-style.is-on { border-color: var(--color-primary); }
+.festive-style b { display: block; font-size: .88rem; }
+.festive-style small { display: block; font-size: .75rem; color: var(--color-text-muted); }
+.festive-swatch { display: grid; grid-template-columns: 1fr 1fr; width: 36px; height: 36px; border-radius: 10px; overflow: hidden; flex-shrink: 0; }
+#festive-preview-off { margin-top: 10px; }
+:root[data-theme="dark"][data-festive] .weekly-time-gutter-col { background: var(--color-bg-subtle) !important; }

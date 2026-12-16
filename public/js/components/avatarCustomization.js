@@ -5,6 +5,7 @@
 import { store, DEFAULT_TITLES } from '../store.js';
 import { modal } from './modal.js';
 import { toast } from './toast.js';
+import { NEW_YEAR_FRAMES, newYearFrameDeco } from './newYearFrames.js';
 
 export const AVAILABLE_FRAMES = [
   { id: 'frame-none', name: 'Без рамки', icon: '⚪', desc: 'Классический стиль' },
@@ -24,8 +25,21 @@ export const AVAILABLE_FRAMES = [
   { id: 'frame-orbit', name: 'Орбита', icon: '🪐', desc: 'Вокруг летает планета' },
   { id: 'frame-diamond', name: 'Бриллиант', icon: '💎', desc: 'Сверкающие грани' },
   { id: 'frame-hearts', name: 'Сердечки', icon: '💖', desc: 'Стучит сердце, летят сердечки' },
-  { id: 'frame-pixel', name: 'Пиксель-арт', icon: '👾', desc: 'Ретро-игра в 8 бит' }
+  { id: 'frame-pixel', name: 'Пиксель-арт', icon: '👾', desc: 'Ретро-игра в 8 бит' },
+  ...NEW_YEAR_FRAMES
 ];
+
+/**
+ * Shop items in two categories. New Year ones are on sale in season only; out of season a student
+ * still sees the ones they own. `owns(item)` says whether the student has it.
+ */
+export function splitFestive(items, owns = () => false) {
+  const season = store.isNewYearSeason();
+  return {
+    festive: items.filter(i => i.festive && (season || owns(i))),
+    regular: items.filter(i => !i.festive)
+  };
+}
 
 /** Kept for compatibility; the live list is store.getTitlesCatalog() (teachers can edit it) */
 export const AVAILABLE_TITLES = DEFAULT_TITLES;
@@ -118,6 +132,8 @@ export function renderStudentAvatarHtml(student, options = {}) {
     decoHtml = `<span class="frame-deco-heart heart-1">💗</span><span class="frame-deco-heart heart-2">💖</span><span class="frame-deco-heart heart-3">💕</span>`;
   } else if (frame === 'frame-pixel') {
     decoHtml = `<span class="frame-deco-invader">👾</span>`;
+  } else {
+    decoHtml = newYearFrameDeco(frame);
   }
 
   const titleAttr = `${fullName}${student?.studentTitle ? ` • ${student.studentTitle}` : ''}`;
@@ -296,8 +312,8 @@ export function openCustomizationModal(student, onSave = null) {
           </h4>
           <span style="font-size: var(--font-size-xs); color: #d97706; font-weight: 700;">Цена: 100 ⭐</span>
         </div>
-        <div class="frames-selection-grid">
-          ${AVAILABLE_FRAMES.map(f => {
+        ${(() => {
+          const frameCard = f => {
             const isUnlocked = f.id === 'frame-none' || unlockedFrames.includes(f.id);
             const isSelected = draft.avatarFrame === f.id;
             return `
@@ -312,8 +328,15 @@ export function openCustomizationModal(student, onSave = null) {
                 ` : ''}
               </div>
             `;
-          }).join('')}
-        </div>
+          };
+          const { festive, regular } = splitFestive(AVAILABLE_FRAMES, f => unlockedFrames.includes(f.id));
+          return `
+            ${festive.length ? `
+              <div class="ny-shop-head">🎄 Новогодние рамки</div>
+              <div class="frames-selection-grid">${festive.map(frameCard).join('')}</div>
+              <div class="ny-shop-head is-regular">Обычные рамки</div>` : ''}
+            <div class="frames-selection-grid">${regular.map(frameCard).join('')}</div>`;
+        })()}
       </div>
 
       <!-- Section 3: Funny & Secret Titles -->
@@ -359,16 +382,8 @@ export function openCustomizationModal(student, onSave = null) {
           }
         })()}
 
-        <div style="display: flex; justify-content: space-between; align-items: center; font-size: var(--font-size-xs); color: var(--color-text-muted); margin-bottom: var(--space-2);">
-          <span>Стандартные титулы:</span>
-          <span style="color: #2563eb; font-weight: 700;">Цена: от 150 ⭐</span>
-        </div>
-
-        <div class="titles-selection-wrap">
-          <button type="button" class="title-choice-chip ${!draft.studentTitle ? 'selected' : ''}" data-title="" data-unlocked="1">
-            <span>⚪ Без титула</span>
-          </button>
-          ${[...store.getTitlesCatalog(), ...ownedRetiredTitles(student)].map(t => {
+        ${(() => {
+          const titleChip = t => {
             const isUnlocked = unlockedTitles.some(ut => ut.includes(t.text));
             const isSelected = draft.studentTitle.includes(t.text);
             return `
@@ -378,8 +393,24 @@ export function openCustomizationModal(student, onSave = null) {
                 ${!isUnlocked ? `<span style="font-size: 0.65rem; color: #b45309; background: #fef3c7; padding: 1px 5px; border-radius: 6px; font-weight: 800; margin-left: 4px;">🔒 ${titlePrice(t)} ⭐</span>` : ''}
               </button>
             `;
-          }).join('')}
+          };
+          const { festive, regular } = splitFestive([...store.getTitlesCatalog(), ...ownedRetiredTitles(student)], t => unlockedTitles.some(ut => ut.includes(t.text)));
+          return `
+        ${festive.length ? `
+        <div class="ny-shop-head">🎄 Новогодние титулы</div>
+        <div class="titles-selection-wrap" style="margin-bottom: var(--space-4);">${festive.map(titleChip).join('')}</div>` : ''}
+        <div style="display: flex; justify-content: space-between; align-items: center; font-size: var(--font-size-xs); color: var(--color-text-muted); margin-bottom: var(--space-2);">
+          <span>Стандартные титулы:</span>
+          <span style="color: #2563eb; font-weight: 700;">Цена: от 150 ⭐</span>
         </div>
+
+        <div class="titles-selection-wrap">
+          <button type="button" class="title-choice-chip ${!draft.studentTitle ? 'selected' : ''}" data-title="" data-unlocked="1">
+            <span>⚪ Без титула</span>
+          </button>
+          ${regular.map(titleChip).join('')}
+        </div>`;
+        })()}
       </div>
     </div>
   `;

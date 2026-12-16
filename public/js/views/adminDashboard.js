@@ -7,6 +7,7 @@ import { auth } from '../auth.js';
 import { modal } from '../components/modal.js';
 import { toast } from '../components/toast.js';
 import { logger } from '../utils/logger.js';
+import { festiveCardHtml, bindFestiveCard } from '../festive.js';
 
 export const AdminDashboard = {
   render(container) {
@@ -16,9 +17,9 @@ export const AdminDashboard = {
     const groups = store.getGroups();
     const recentPoints = store.getPointRecords().slice(0, 5);
 
-    // Top students by points
-    // By earned points: spending in the shop must not push a student down
-    const topStudents = [...students].sort((a, b) => (b.lifetimePoints || 0) - (a.lifetimePoints || 0)).slice(0, 4);
+    // Who has the most points to spend right now (the balance, not all-time earnings)
+    const topStudents = students.filter(s => s.status === 'active')
+      .sort((a, b) => (b.totalPoints || 0) - (a.totalPoints || 0)).slice(0, 4);
 
     container.innerHTML = `
       <div class="section-header">
@@ -150,6 +151,8 @@ export const AdminDashboard = {
         </div>
       </div>
 
+      ${auth.isAdmin() ? festiveCardHtml() : ''}
+
       <!-- Dashboard Main Columns -->
       <div style="display: grid; grid-template-columns: 1.5fr 1fr; gap: var(--space-6);" class="dashboard-columns">
         <!-- Upcoming Lessons Section -->
@@ -217,9 +220,10 @@ export const AdminDashboard = {
           <div class="card">
             <div class="card-header">
               <div>
-                <h3 class="card-title">🏆 Лидеры по баллам</h3>
-                <p class="card-subtitle">Топ учеников практики</p>
+                <h3 class="card-title">💰 Больше всего баллов</h3>
+                <p class="card-subtitle">Баланс сейчас, после покупок</p>
               </div>
+              <a href="#rating" class="text-sm font-semibold">Рейтинг →</a>
             </div>
             <div style="display: flex; flex-direction: column; gap: var(--space-3);">
               ${topStudents.map((s, idx) => {
@@ -233,7 +237,7 @@ export const AdminDashboard = {
                         <div class="text-xs text-muted">${formatGrade(s.grade)} • ${grp ? grp.name : 'Индивидуально'}</div>
                       </div>
                     </div>
-                    <span class="badge badge-level level-${s.level.toLowerCase()}" title="Заработано за всё время (баланс: ${s.totalPoints || 0} ⭐)">${s.lifetimePoints || 0} ⭐</span>
+                    <span class="badge badge-level level-${String(s.level || '').toLowerCase()}" title="Баланс сейчас (заработано за всё время: ${s.lifetimePoints || 0} ⭐)">${s.totalPoints || 0} ⭐</span>
                   </div>
                 `;
               }).join('')}
@@ -297,6 +301,7 @@ export const AdminDashboard = {
     });
 
     // Activity Logs & Diagnostics
+    bindFestiveCard(container, () => this.render(container));
     document.getElementById('btn-view-activity-logs')?.addEventListener('click', () => {
       this.openActivityLogsModal();
     });

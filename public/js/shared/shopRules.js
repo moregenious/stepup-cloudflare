@@ -24,6 +24,25 @@ export const DEFAULT_TITLES = [
   { id: 't-67', text: 'six-seven', icon: '6️⃣7️⃣', price: 500 }
 ];
 
+/**
+ * New Year titles: a category of their own, sold while the New Year look is on. They are added to the teachers'
+ * list (titlesForSale); once a teacher edits or removes one, its row in the list (same id) is used instead.
+ */
+export const NEW_YEAR_TITLES = [
+  { id: 'ny-helper', text: 'Помощник Деда Мороза', icon: '🎅', price: 150, festive: true },
+  { id: 'ny-snowman', text: 'Главный снеговик', icon: '☃️', price: 150, festive: true },
+  { id: 'ny-star', text: 'Звезда с ёлки', icon: '🎄', price: 150, festive: true },
+  { id: 'ny-mandarin', text: 'Мандариновый магнат', icon: '🍊', price: 150, festive: true },
+  { id: 'ny-flakes', text: 'Повелитель снежинок', icon: '❄️', price: 150, festive: true },
+  { id: 'ny-gifts', text: 'Охотник за подарками', icon: '🎁', price: 150, festive: true },
+  { id: 'ny-deer', text: 'Тренер оленей', icon: '🦌', price: 150, festive: true },
+  { id: 'ny-olivier', text: 'Дегустатор оливье', icon: '🥗', price: 150, festive: true },
+  { id: 'ny-elf', text: 'Эльф-отличник', icon: '🧝', price: 150, festive: true },
+  { id: 'ny-midnight', text: 'Проспал куранты', icon: '😴', price: 150, festive: true },
+  { id: 'ny-good', text: 'Вёл себя хорошо (почти)', icon: '😇', price: 150, festive: true },
+  { id: 'ny-bells', text: 'Jingle Bells Star', icon: '🔔', price: 150, festive: true }
+];
+
 export const SHOP_PRICES = Object.freeze({ AVATAR: 50, FRAME: 100, TITLE: 150 });
 
 const FREE_FRAME = 'frame-none';
@@ -32,7 +51,13 @@ const COSMETIC_TYPES = new Set(['avatar', 'frame', 'title']);
 /** A photo the student uploaded (not an emoji from the shop): free */
 export const isPhotoAvatar = (v) => typeof v === 'string' && /^(https?:\/\/|\/|data:image\/)/.test(v);
 
-const titleList = (catalog) => (Array.isArray(catalog) && catalog.length ? catalog : DEFAULT_TITLES).filter(t => t && t.text);
+/** The teachers' list (or the first one) plus the New Year titles it does not have yet; `hidden` = a removed New Year title */
+export function titlesForSale(catalog) {
+  const list = (Array.isArray(catalog) ? catalog : DEFAULT_TITLES).filter(t => t && t.text);
+  const ids = new Set(list.map(t => t.id));
+  const texts = new Set(list.map(t => t.text.toLowerCase()));
+  return [...list, ...NEW_YEAR_TITLES.filter(t => !ids.has(t.id) && !texts.has(t.text.toLowerCase()))].filter(t => !t.hidden);
+}
 
 /** Price of a look in the shop, or null when it is not sold (unknown title, the free frame, a photo) */
 export function cosmeticPrice(type, itemId, titlesCatalog) {
@@ -40,7 +65,7 @@ export function cosmeticPrice(type, itemId, titlesCatalog) {
   if (type === 'frame') return /^frame-[a-z0-9-]+$/.test(id) && id !== FREE_FRAME ? SHOP_PRICES.FRAME : null;
   if (type === 'avatar') return id && !isPhotoAvatar(id) && id.length <= 16 ? SHOP_PRICES.AVATAR : null;
   if (type === 'title') {
-    const t = titleList(titlesCatalog).find(x => x.text === id);
+    const t = titlesForSale(titlesCatalog).find(x => x.text === id);
     return t ? (Number(t.price) || SHOP_PRICES.TITLE) : null;
   }
   return null;

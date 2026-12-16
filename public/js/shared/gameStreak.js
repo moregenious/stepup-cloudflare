@@ -190,21 +190,36 @@ export function migrateLedger(oldLedger, gameStats, now = new Date()) {
 
 /**
  * The easiest games (colours, animals, numbers) are for the first textbooks: English World 1 and Project 1.
- * Older groups may play each of them once a week: otherwise they collect points on games far below their level.
- * `weeks` = student.easyGameWeeks ({ gameKey: week key of the round played }), kept by the server.
+ * Groups on the first textbooks may play each of them FIRST_TEXTBOOK_PER_WEEK times a week, older groups
+ * OTHER_PER_WEEK times: otherwise children collect points on games far below their level.
+ * `weeks` = student.easyGameWeeks ({ gameKey: { w: week key, n: rounds this week } }), kept by the server.
+ * An older value is a bare week key string = one round played that week.
  */
 export const EASY_GAMES = Object.freeze(['colors', 'animals', 'numbers']);
+export const EASY_GAME_LIMITS = Object.freeze({ FIRST_TEXTBOOK_PER_WEEK: 3, OTHER_PER_WEEK: 1 });
 
 // 'Project 1' but not 'Project 10'
 export const isFirstTextbook = (textbook) => /english\s*world\s*1\b|project\s*1\b/i.test(String(textbook || ''));
 
-/** { allowed, weeks } — `weeks` is what to store when the round is played */
+/** Rounds of the easy game played in the given week */
+function easyRoundsInWeek(entry, week) {
+  if (typeof entry === 'string') return entry === week ? 1 : 0;
+  if (entry && typeof entry === 'object' && entry.w === week) return num(entry.n);
+  return 0;
+}
+
+/**
+ * { allowed, limited, weeks, perWeek, played, left } — `weeks` is what to store when the round is played.
+ * played / left describe the week before this round.
+ */
 export function easyGameCheck(weeks, gameKey, textbook, now = new Date()) {
   const current = weeks && typeof weeks === 'object' && !Array.isArray(weeks) ? weeks : {};
-  if (!EASY_GAMES.includes(gameKey) || isFirstTextbook(textbook)) return { allowed: true, limited: false, weeks: current };
+  if (!EASY_GAMES.includes(gameKey)) return { allowed: true, limited: false, weeks: current, perWeek: 0, played: 0, left: Infinity };
+  const perWeek = isFirstTextbook(textbook) ? EASY_GAME_LIMITS.FIRST_TEXTBOOK_PER_WEEK : EASY_GAME_LIMITS.OTHER_PER_WEEK;
   const week = weekKeyOfDay(schoolDay(now));
-  if (current[gameKey] === week) return { allowed: false, limited: true, weeks: current };
-  return { allowed: true, limited: true, weeks: { ...current, [gameKey]: week } };
+  const played = easyRoundsInWeek(current[gameKey], week);
+  if (played >= perWeek) return { allowed: false, limited: true, weeks: current, perWeek, played, left: 0 };
+  return { allowed: true, limited: true, weeks: { ...current, [gameKey]: { w: week, n: played + 1 } }, perWeek, played, left: perWeek - played };
 }
 
 /** A round that gives points within MIN_ROUND_GAP_SEC of the previous one: a repeat, not a new game */

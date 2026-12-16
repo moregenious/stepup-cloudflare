@@ -15,6 +15,70 @@ export const StudentsView = {
   filterLevel: 'all',
   filterShift: 'all',
   searchQuery: '',
+  filterWeekly: 'all', // mini-games this week: 'all' | 'full' | 'high' | 'low' | 'none'
+
+  /** Students for the grid: the filters of the bar, then the weekly-limit chip (sorted by progress) */
+  listStudents() {
+    const students = store.getStudents({
+      groupId: this.filterGroup,
+      level: this.filterLevel,
+      shift: this.filterShift,
+      search: this.searchQuery
+    });
+    if (this.filterWeekly === 'all') return students;
+    return students
+      .map(s => ({ s, p: store.getStudentWeeklyGameProgress(s) }))
+      .filter(x => x.p.bucket === this.filterWeekly)
+      .sort((a, b) => b.p.pct - a.p.pct || b.p.points - a.p.points)
+      .map(x => x.s);
+  },
+
+  /** «🎮 Игры на этой неделе»: how many students reached their weekly limit, chips filter the grid */
+  weeklyBoardHtml() {
+    const all = store.getStudents({ groupId: this.filterGroup, level: this.filterLevel, shift: this.filterShift, search: this.searchQuery });
+    const count = { full: 0, high: 0, low: 0, none: 0 };
+    let sumPct = 0;
+    all.forEach(s => { const p = store.getStudentWeeklyGameProgress(s); count[p.bucket]++; sumPct += p.pct; });
+    const avg = all.length ? Math.round(sumPct / all.length) : 0;
+    const chip = (key, icon, label, n) => `
+      <button type="button" class="weekly-chip weekly-chip-${key} ${this.filterWeekly === key ? 'is-on' : ''}" data-weekly="${key}">
+        <span class="weekly-chip-icon">${icon}</span>
+        <span class="weekly-chip-label">${label}</span>
+        <span class="weekly-chip-count">${n}</span>
+      </button>`;
+    return `
+      <div class="weekly-board">
+        <div class="weekly-board-head">
+          <div>
+            <div class="weekly-board-title">🎮 Мини-игры на этой неделе</div>
+            <div class="weekly-board-sub">Сколько баллов ученики набрали из своего недельного лимита · в среднем ${avg}%</div>
+          </div>
+          <div class="weekly-board-bar" title="Доля учеников по прогрессу">
+            ${['full', 'high', 'low', 'none'].map(k => count[k] ? `<span class="wb-seg wb-${k}" style="flex:${count[k]}"></span>` : '').join('')}
+          </div>
+        </div>
+        <div class="weekly-chips">
+          ${chip('all', '👥', 'Все', all.length)}
+          ${chip('full', '🏁', 'Дошли до лимита', count.full)}
+          ${chip('high', '🔥', 'Больше половины', count.high)}
+          ${chip('low', '🐢', 'Меньше половины', count.low)}
+          ${chip('none', '😴', 'Не играли', count.none)}
+        </div>
+      </div>`;
+  },
+
+  /** Progress bar of this week's mini-game points on a student card */
+  weeklyBarHtml(student) {
+    const p = store.getStudentWeeklyGameProgress(student);
+    return `
+      <div class="weekly-progress weekly-${p.bucket}" title="Мини-игры на этой неделе: ${p.points} из ${p.limit} ⭐ (лимит растёт за дни серии)">
+        <div class="weekly-progress-top">
+          <span>🎮 Неделя: <b>${p.points}</b> / ${p.limit} ⭐</span>
+          <span>${p.bucket === 'full' ? '🏁 лимит' : p.pct + '%'}${p.streak ? ` · 🔥 ${p.streak}` : ''}${p.freezes ? ` · 🧊 ${p.freezes}` : ''}</span>
+        </div>
+        <div class="weekly-progress-track"><div class="weekly-progress-fill" style="width:${p.pct}%"></div></div>
+      </div>`;
+  },
 
   render(container) {
     const activeEl = document.activeElement;
@@ -24,12 +88,7 @@ export const StudentsView = {
 
     const canManage = auth.isAdmin() || auth.isTeacher();
     const groups = store.getGroups();
-    const students = store.getStudents({
-      groupId: this.filterGroup,
-      level: this.filterLevel,
-      shift: this.filterShift,
-      search: this.searchQuery
-    });
+    const students = this.listStudents();
 
     container.innerHTML = `
       <div class="section-header">
@@ -88,6 +147,8 @@ export const StudentsView = {
           <input type="search" id="input-student-search" class="form-control" placeholder="Поиск по имени, школе..." value="${this.searchQuery}" style="width: 240px;" autocomplete="off">
         </div>
       </div>
+
+      <div id="weekly-board-container">${this.weeklyBoardHtml()}</div>
 
       <!-- Students Cards Grid -->
       <div id="students-grid-container">
@@ -153,6 +214,8 @@ export const StudentsView = {
             <div class="student-points-badge">⭐ ${student.totalPoints || 0}</div>
           </div>
 
+          ${this.weeklyBarHtml(student)}
+
           <div class="student-card-details">
             <div class="detail-row">
               <span class="detail-label">Группа:</span>
@@ -213,12 +276,9 @@ export const StudentsView = {
 
   updateGridOnly(container) {
     const canManage = auth.isAdmin() || auth.isTeacher();
-    const students = store.getStudents({
-      groupId: this.filterGroup,
-      level: this.filterLevel,
-      shift: this.filterShift,
-      search: this.searchQuery
-    });
+    const students = this.listStudents();
+    const board = container.querySelector('#weekly-board-container');
+    if (board) { board.innerHTML = this.weeklyBoardHtml(); this.bindWeeklyChips(container); }
     const gridContainer = container.querySelector('#students-grid-container');
     if (gridContainer) {
       gridContainer.innerHTML = students.length === 0 ? `
@@ -267,6 +327,15 @@ export const StudentsView = {
     });
   },
 
+  bindWeeklyChips(container) {
+    container.querySelectorAll('.weekly-chip').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.filterWeekly = btn.dataset.weekly === this.filterWeekly ? 'all' : btn.dataset.weekly;
+        this.updateGridOnly(container);
+      });
+    });
+  },
+
   bindEvents(container) {
     container.querySelector('#filter-student-group')?.addEventListener('change', (e) => {
       this.filterGroup = e.target.value;
@@ -288,6 +357,7 @@ export const StudentsView = {
       this.updateGridOnly(container);
     });
 
+    this.bindWeeklyChips(container);
     container.querySelector('#btn-add-student')?.addEventListener('click', () => this.openAddModal(container));
     container.querySelector('#btn-import-students-docx')?.addEventListener('click', () => this.openImportModal(container));
 

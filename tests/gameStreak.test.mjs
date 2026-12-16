@@ -114,10 +114,19 @@ test('a freeze covers a missed day: streak and limit kept; max 3', () => {
   assert.equal(addFreeze(g2, at('2026-09-20')).ok, false);
 });
 
-test('colours and animals: any time for English World 1, once a week for other textbooks', async () => {
+test('colours and animals: 3 times a week for English World 1, once a week for other textbooks', async () => {
   const { easyGameCheck } = await import('../public/js/shared/gameStreak.js');
   assert.equal(easyGameCheck({}, 'colors', 'English world 1', at('2026-11-10')).allowed, true);
-  assert.equal(easyGameCheck({ colors: '2026-W46' }, 'colors', 'English World 1', at('2026-11-10')).allowed, true, 'no limit for the first book');
+  assert.equal(easyGameCheck({ colors: '2026-W46' }, 'colors', 'English World 1', at('2026-11-10')).allowed, true, 'an old record = 1 round, 2 left');
+  let w = {};
+  for (let i = 0; i < 3; i++) {
+    const c = easyGameCheck(w, 'colors', 'English World 1', at('2026-11-1' + i));
+    assert.equal(c.allowed, true, 'round ' + (i + 1));
+    w = c.weeks;
+  }
+  assert.deepEqual(w.colors, { w: '2026-W46', n: 3 });
+  assert.equal(easyGameCheck(w, 'colors', 'English World 1', at('2026-11-15')).allowed, false, 'the 4th round this week');
+  assert.equal(easyGameCheck(w, 'colors', 'English World 1', at('2026-11-16')).allowed, true, 'next Monday');
   const first = easyGameCheck(undefined, 'colors', 'Project 4', at('2026-11-10'));
   assert.equal(first.allowed, true);
   assert.equal(easyGameCheck(first.weeks, 'colors', 'Project 4', at('2026-11-15')).allowed, false, 'same week (Tue..Sun)');
@@ -166,11 +175,26 @@ test('looks: new items need a purchase; what was worn before stays', async () =>
   assert.equal(cosmeticPrice('title', 'Директор школы'), null);
 });
 
-test('easy games: English World 1 and Project 1 play freely, numbers are limited like colours', async () => {
+test('New Year titles: added to the teachers\' own list, which can change or remove them', async () => {
+  const { titlesForSale, cosmeticPrice, NEW_YEAR_TITLES } = await import('../public/js/shared/shopRules.js');
+  const own = [{ id: 't-1', text: 'Свой титул', price: 200 }];
+  const first = NEW_YEAR_TITLES[0];
+  assert.equal(titlesForSale(own).length, 1 + NEW_YEAR_TITLES.length);
+  assert.equal(cosmeticPrice('title', first.text, own), 150, 'sold with a list saved before they appeared');
+  assert.equal(cosmeticPrice('title', first.text, [...own, { ...first, price: 300 }]), 300, 'the teachers\' price wins');
+  assert.equal(cosmeticPrice('title', first.text, [...own, { ...first, hidden: true }]), null, 'a removed one is not sold');
+  const all = titlesForSale().map(t => t.text);
+  assert.equal(new Set(all).size, all.length, 'no repeated names');
+});
+
+test('easy games: English World 1 and Project 1 play 3 times a week, numbers are limited like colours', async () => {
   const { easyGameCheck } = await import('../public/js/shared/gameStreak.js');
   const played = { colors: '2026-W46', animals: '2026-W46', numbers: '2026-W46' };
   for (const book of ['English World 1', 'Project 1']) {
-    for (const game of ['colors', 'animals', 'numbers']) assert.equal(easyGameCheck(played, game, book, at('2026-11-12')).allowed, true, `${book}: ${game}`);
+    for (const game of ['colors', 'animals', 'numbers']) {
+      assert.equal(easyGameCheck(played, game, book, at('2026-11-12')).allowed, true, `${book}: ${game}`);
+      assert.equal(easyGameCheck({ [game]: { w: '2026-W46', n: 3 } }, game, book, at('2026-11-12')).allowed, false, `${book}: ${game} after 3 rounds`);
+    }
   }
   assert.equal(easyGameCheck(played, 'numbers', 'Project 4', at('2026-11-12')).allowed, false, 'numbers once a week for Project 4');
   assert.equal(easyGameCheck(played, 'numbers', 'Project 10', at('2026-11-12')).allowed, false, 'Project 10 is not Project 1');
